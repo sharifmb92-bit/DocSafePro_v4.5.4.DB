@@ -172,7 +172,7 @@
                 </div>
                 <div class="bg-slate-900/70 p-3 rounded-xl border border-white/5 flex items-start gap-2.5">
                     <span class="material-symbols-outlined text-purple-400 text-lg flex-shrink-0">pinch_zoom_out</span>
-                    <p><strong class="text-white">Zoom táctil:</strong> Pellizca con 2 dedos o usa los botones <strong class="text-white">+ / -</strong> y gira el móvil de forma natural.</p>
+                    <p><strong class="text-white">Zoom táctil + doble toque:</strong> Pellizca con 2 dedos, usa <strong class="text-white">+ / -</strong> o haz <strong class="text-white">doble toque</strong> para volver al 100%.</p>
                 </div>
             </div>
 
@@ -295,7 +295,7 @@
             <button @click="forzarCancelacion()" class="px-5 py-2 bg-red-600/30 text-red-300 border border-red-500/40 rounded-full text-xs font-bold uppercase tracking-wider">Cancelar proceso</button>
         </div>
 
-        <!-- VISOR DE DOCUMENTOS / IMÁGENES / PDF / TEXTO / AUDIO / ARCHIVOS CON PELLIZCO (2 DEDOS) -->
+        <!-- VISOR DE DOCUMENTOS / IMÁGENES / PDF / TEXTO / AUDIO / ARCHIVOS CON PELLIZCO (2 DEDOS) Y DOBLE TOQUE -->
         <div x-show="docViewer" class="fixed inset-0 z-[120] bg-slate-950 flex flex-col w-full h-full" x-cloak>
             <div class="p-3 bg-slate-900 border-b border-white/10 flex items-center justify-between gap-2 flex-wrap">
                 <div class="flex items-center gap-2 min-w-0 flex-grow">
@@ -328,7 +328,7 @@
             <div class="zoom-scroll-container flex-grow"
                  @touchstart="onPinchStart($event)"
                  @touchmove="onPinchMove($event)"
-                 @touchend="onPinchEnd()">
+                 @touchend="onPinchEnd($event)">
                 <div class="zoom-inner">
                     <div :style="'width: calc((100vw - 1.5rem) * (' + zoomWidth + ' / 100)); flex-shrink: 0; transition: ' + (pellizcando ? 'none' : 'width 0.14s ease-out') + ';'">
                         <template x-if="obtenerTipoArchivo(docActual || {}) === 'PDF'">
@@ -1283,6 +1283,8 @@
                 pinchStartDist: 0,
                 pinchStartZoom: 100,
                 pellizcando: false,
+                ultimoTapTime: 0,
+                huboDosDedosEnGesto: false,
 
                 toastApp: { visible: false, texto: '' },
                 confirmModal: { visible: false, titulo: '', mensaje: '', accion: null },
@@ -1737,6 +1739,8 @@
                     this.docViewer = true;
                     this.zoomWidth = 100;
                     this.pellizcando = false;
+                    this.ultimoTapTime = 0;
+                    this.huboDosDedosEnGesto = false;
                     this.verPanelOCR = Boolean(imgItem.textoOCR);
                 },
 
@@ -1824,11 +1828,24 @@
 
                 onPinchStart(e) {
                     if (e.touches && e.touches.length === 2) {
+                        this.huboDosDedosEnGesto = true;
                         const dx = e.touches[0].clientX - e.touches[1].clientX;
                         const dy = e.touches[0].clientY - e.touches[1].clientY;
                         this.pinchStartDist = Math.hypot(dx, dy);
                         this.pinchStartZoom = this.zoomWidth;
                         this.pellizcando = true;
+                    } else if (e.touches && e.touches.length === 1 && !this.huboDosDedosEnGesto) {
+                        const ahora = Date.now();
+                        if (ahora - this.ultimoTapTime < 300) {
+                            this.ultimoTapTime = 0;
+                            this.zoomReset();
+                            const cont = e.currentTarget;
+                            if (cont) {
+                                cont.scrollLeft = 0;
+                            }
+                        } else {
+                            this.ultimoTapTime = ahora;
+                        }
                     }
                 },
 
@@ -1849,9 +1866,12 @@
                     }
                 },
 
-                onPinchEnd() {
-                    this.pinchStartDist = 0;
-                    this.pellizcando = false;
+                onPinchEnd(e) {
+                    if (!e || !e.touches || e.touches.length === 0) {
+                        this.pinchStartDist = 0;
+                        this.pellizcando = false;
+                        setTimeout(() => { this.huboDosDedosEnGesto = false; }, 120);
+                    }
                 },
 
                 iniciarLongPress(sub) {
@@ -2566,6 +2586,8 @@
                     this.docViewer = true; 
                     this.zoomWidth = 100;
                     this.pellizcando = false;
+                    this.ultimoTapTime = 0;
+                    this.huboDosDedosEnGesto = false;
                     this.verPanelOCR = false;
                     this.contenidoTextoVisor = '';
 
@@ -2592,6 +2614,8 @@
                     this.docActual = null;
                     this.zoomWidth = 100;
                     this.pellizcando = false;
+                    this.ultimoTapTime = 0;
+                    this.huboDosDedosEnGesto = false;
                     this.verPanelOCR = false;
                     this.contenidoTextoVisor = '';
                     const container = document.getElementById('pdf-viewer-container');
