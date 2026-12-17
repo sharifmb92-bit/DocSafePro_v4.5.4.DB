@@ -1,0 +1,2694 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>DocSafe 4.5.4 - Bóveda Privada</title>
+    
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#0f172a">
+    <link rel="manifest" href="./manifest.json">
+    <link rel="icon" type="image/svg+xml" href="./icon.svg">
+    <link rel="apple-touch-icon" href="./icon-192.png">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet" />
+
+    <!-- PDF.js & jsPDF & Tesseract OCR -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+    <!-- Firebase SDK v9 compat -->
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+
+    <!-- Alpine.js -->
+    <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+
+    <style>
+        html {
+            width: 100%;
+            max-width: 100%;
+            min-height: 100vh;
+            min-height: 100dvh;
+            box-sizing: border-box;
+            overflow-x: hidden;
+            overflow-x: clip;
+        }
+        body {
+            width: 100%;
+            max-width: 100%;
+            min-height: 100vh;
+            min-height: 100dvh;
+            box-sizing: border-box;
+            margin: 0;
+            padding-left: env(safe-area-inset-left, 0px);
+            padding-right: env(safe-area-inset-right, 0px);
+            padding-bottom: env(safe-area-inset-bottom, 0px);
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: #0f172a;
+            color: #f8fafc;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .card-doc {
+            background: rgba(30, 41, 59, 0.72);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 1.25rem;
+        }
+        .expiry-warning {
+            border-left: 4px solid #ef4444 !important;
+            background: rgba(239, 68, 68, 0.12) !important;
+        }
+        .nomina-style {
+            border-left: 4px solid #10b981 !important;
+        }
+        input, select, textarea {
+            background-color: #1e293b !important;
+            color: white !important;
+            border: 1px solid #334155 !important;
+        }
+        .thumb-img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            border-radius: 0.75rem;
+        }
+        .zoom-scroll-container {
+            width: 100%;
+            max-width: 100%;
+            height: 100%;
+            overflow: auto;
+            -webkit-overflow-scrolling: touch;
+            touch-action: pan-x pan-y;
+            overscroll-behavior: contain;
+            box-sizing: border-box;
+        }
+        .zoom-inner {
+            width: max-content;
+            min-width: 100%;
+            min-height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            justify-content: flex-start;
+            padding: 0.75rem;
+            box-sizing: border-box;
+        }
+        #pdf-viewer-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 14px;
+            width: 100%;
+        }
+        #pdf-viewer-container canvas {
+            width: 100% !important;
+            height: auto !important;
+            border-radius: 8px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+            background: white;
+        }
+        @keyframes alerta-parpadeo {
+            0%, 100% { transform: scale(1); background-color: #ef4444; box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            50% { transform: scale(1.1); background-color: #dc2626; box-shadow: 0 0 15px 5px rgba(239, 68, 68, 0.4); }
+        }
+        .alerta-caducado-activa {
+            animation: alerta-parpadeo 0.6s infinite;
+        }
+        [x-cloak] { display: none !important; }
+
+        @media (orientation: landscape) {
+            .grid-categorias-landscape {
+                grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+            }
+            .grid-carpetas-landscape {
+                grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between" x-data="docApp()" x-init="init()">
+
+    <!-- TOAST INTERNO DE NOTIFICACIÓN (SIN ALERT NATIVO DEL NAVEGADOR) -->
+    <div x-show="toastApp.visible" x-transition x-cloak
+         class="fixed top-4 left-1/2 -translate-x-1/2 z-[500] bg-slate-900 text-white border border-blue-500/40 px-4 py-2.5 rounded-2xl shadow-2xl text-xs font-black tracking-wide max-w-[90vw] text-center">
+        <span x-text="toastApp.texto"></span>
+    </div>
+
+    <!-- MODAL DE BIENVENIDA / TUTORIAL INICIAL (PRIMERA APERTURA) -->
+    <div x-show="modalTutorial" class="fixed inset-0 z-[450] bg-black/85 flex items-center justify-center p-4 backdrop-blur-md" x-transition x-cloak>
+        <div class="card-doc p-6 w-full max-w-md space-y-4 shadow-2xl border-emerald-500/30">
+            <div class="flex items-center justify-between border-b border-white/10 pb-3">
+                <div class="flex items-center gap-2.5">
+                    <span class="material-symbols-outlined text-3xl text-emerald-400">verified_user</span>
+                    <div>
+                        <h3 class="text-sm font-black text-white uppercase tracking-wider">Bienvenido a DocSafe</h3>
+                        <p class="text-[10px] text-slate-400 font-bold">v4.5.4 • OCR Bilingüe ES/EN</p>
+                    </div>
+                </div>
+                <button @click="cerrarTutorial()" class="text-slate-400 hover:text-white">
+                    <span class="material-symbols-outlined">close</span>
+                </button>
+            </div>
+
+            <div class="space-y-2.5 text-xs text-slate-300 max-h-[60vh] overflow-y-auto pr-1">
+                <div class="bg-slate-900/70 p-3 rounded-xl border border-white/5 flex items-start gap-2.5">
+                    <span class="material-symbols-outlined text-emerald-400 text-lg flex-shrink-0">document_scanner</span>
+                    <p><strong class="text-white">Escáner PDF + OCR ES/EN:</strong> Blanquea documentos en español o inglés, crea PDF y extrae texto para buscarlo después.</p>
+                </div>
+                <div class="bg-slate-900/70 p-3 rounded-xl border border-white/5 flex items-start gap-2.5">
+                    <span class="material-symbols-outlined text-blue-400 text-lg flex-shrink-0">share</span>
+                    <p><strong class="text-white">Compartir directo:</strong> Comparte archivos, textos o enlaces desde otra app y guárdalos desde el popup rápido.</p>
+                </div>
+                <div class="bg-slate-900/70 p-3 rounded-xl border border-white/5 flex items-start gap-2.5">
+                    <span class="material-symbols-outlined text-amber-400 text-lg flex-shrink-0">lock</span>
+                    <p><strong class="text-white">Caja Fuerte AES-256:</strong> Guarda claves e imágenes privadas cifradas con clave maestra.</p>
+                </div>
+                <div class="bg-slate-900/70 p-3 rounded-xl border border-white/5 flex items-start gap-2.5">
+                    <span class="material-symbols-outlined text-purple-400 text-lg flex-shrink-0">pinch_zoom_out</span>
+                    <p><strong class="text-white">Zoom táctil:</strong> Pellizca con 2 dedos o usa los botones <strong class="text-white">+ / -</strong> y gira el móvil de forma natural.</p>
+                </div>
+            </div>
+
+            <button @click="cerrarTutorial()" class="w-full py-3.5 bg-emerald-600 hover:bg-emerald-500 rounded-2xl font-black text-white uppercase text-xs tracking-wider shadow-lg active:scale-95 transition-transform">
+                ¡Entendido!
+            </button>
+        </div>
+    </div>
+
+    <!-- MODAL RÁPIDO AL COMPARTIR UN ARCHIVO, TEXTO O ENLACE DESDE OTRA APP -->
+    <div x-show="modalCompartidoRapido && archivoPendiente" class="fixed inset-0 z-[420] bg-black/85 flex items-center justify-center p-4 backdrop-blur-md" x-transition x-cloak>
+        <div class="card-doc p-6 w-full max-w-sm space-y-4 shadow-2xl border-blue-500/40">
+            <div class="flex items-center justify-between border-b border-white/10 pb-2.5">
+                <div class="flex items-center gap-2">
+                    <span class="material-symbols-outlined text-2xl text-blue-400">upload_file</span>
+                    <h3 class="text-sm font-black text-white uppercase tracking-wider">Elemento Compartido</h3>
+                </div>
+                <button @click="cancelarCompartido()" class="text-slate-400 hover:text-white">
+                    <span class="material-symbols-outlined">close</span>
+                </button>
+            </div>
+
+            <div class="bg-slate-900/80 p-3 rounded-xl border border-white/5 space-y-1">
+                <p class="text-[10px] font-black uppercase text-slate-400">Elemento recibido</p>
+                <p class="text-xs font-bold text-blue-300 break-all" x-text="archivoPendiente?.nombreVisible || ''"></p>
+            </div>
+
+            <div class="space-y-3">
+                <div>
+                    <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Nombre del documento</label>
+                    <input type="text" x-model="nuevo.nombre" placeholder="Nombre del documento" class="w-full p-3 rounded-xl text-xs font-bold outline-none">
+                </div>
+
+                <div>
+                    <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Categoría</label>
+                    <select x-model="nuevo.categoria" @change="nuevo.subcarpeta = ''" class="w-full p-3 rounded-xl text-xs font-bold outline-none uppercase">
+                        <template x-for="cat in categorias" :key="cat.id">
+                            <option :value="cat.id" x-text="cat.nombre"></option>
+                        </template>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Carpeta (opcional)</label>
+                    <select x-model="nuevo.subcarpeta" class="w-full p-3 rounded-xl text-xs font-bold outline-none uppercase">
+                        <option value="">(Sin carpeta / Raíz)</option>
+                        <template x-for="sub in obtenerSubcarpetasDeCat(nuevo.categoria)" :key="sub.id">
+                            <option :value="sub.nombre" x-text="'📁 ' + sub.nombre"></option>
+                        </template>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Fecha de caducidad (opcional)</label>
+                    <input type="date" x-model="nuevo.fecha" class="w-full p-3 rounded-xl text-xs font-bold outline-none uppercase">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5 pt-1">
+                <button @click="cancelarCompartido()" class="py-3 bg-slate-700 rounded-xl font-black text-white uppercase text-xs">Cancelar</button>
+                <button @click="procesarArchivoPendiente()" class="py-3 bg-blue-600 hover:bg-blue-500 rounded-xl font-black text-white uppercase text-xs shadow-lg">Guardar Ahora</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- PANTALLA DE LOGIN DE FIREBASE -->
+    <div x-show="!usuarioLogueado" class="flex-grow flex items-center justify-center p-6" x-cloak>
+        <div class="card-doc p-8 w-full max-w-sm space-y-6 text-center shadow-2xl">
+            <div class="space-y-2">
+                <span class="material-symbols-outlined text-6xl text-blue-500">lock</span>
+                <h1 class="text-2xl font-black tracking-tight text-white">DocSafe</h1>
+                <p class="text-[10px] text-slate-400 font-bold uppercase tracking-wider">v4.5.4 • Bóveda Privada</p>
+            </div>
+            <div class="space-y-3 text-left">
+                <input type="email" x-model="loginData.email" placeholder="Correo electrónico" class="w-full p-3.5 rounded-2xl text-sm outline-none">
+                <input type="password" x-model="loginData.pass" placeholder="Contraseña" class="w-full p-3.5 rounded-2xl text-sm outline-none">
+                <button @click="iniciarSesion()" class="w-full py-3.5 bg-blue-600 hover:bg-blue-500 rounded-2xl font-black text-white uppercase tracking-wider text-xs transition-all">Entrar a la bóveda</button>
+                <p x-show="errorLogin" x-text="errorLogin" class="text-red-400 text-xs font-bold text-center pt-1"></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- APLICACIÓN PRINCIPAL -->
+    <div x-show="usuarioLogueado" class="flex-grow flex flex-col justify-between" x-cloak>
+
+        <!-- PANTALLA DE BLOQUEO POR PIN / HUELLA -->
+        <template x-if="bloqueoPinActivo && !bloqueoDesbloqueado">
+            <div class="fixed inset-0 z-[100] bg-slate-900 flex flex-col items-center justify-center p-6 text-center">
+                <span class="material-symbols-outlined text-6xl text-blue-400 mb-3">fingerprint</span>
+                <h2 class="text-xl font-black text-white">Bóveda Bloqueada</h2>
+                <p class="text-xs text-slate-400 mb-6">Introduce tu PIN de 4 dígitos</p>
+                
+                <div class="flex gap-3 mb-6">
+                    <template x-for="i in [0,1,2,3]">
+                        <div class="w-4 h-4 rounded-full border-2 border-blue-400 transition-all" :class="pinIngresado.length > i ? 'bg-blue-400' : ''"></div>
+                    </template>
+                </div>
+                <p x-show="errorPin" x-text="errorPin" class="text-red-400 text-xs font-bold mb-4"></p>
+
+                <div class="grid grid-cols-3 gap-3 max-w-[240px] w-full mb-4">
+                    <template x-for="n in [1,2,3,4,5,6,7,8,9]">
+                        <button @click="agregarDigitoPin(n)" class="p-4 rounded-2xl bg-slate-800 hover:bg-slate-700 font-black text-lg text-white active:scale-95 transition-transform" x-text="n"></button>
+                    </template>
+                    <button @click="pedirHuellaDactilar()" class="p-4 rounded-2xl bg-blue-900/40 text-blue-300 flex items-center justify-center active:scale-95">
+                        <span class="material-symbols-outlined">fingerprint</span>
+                    </button>
+                    <button @click="agregarDigitoPin(0)" class="p-4 rounded-2xl bg-slate-800 hover:bg-slate-700 font-black text-lg text-white active:scale-95">0</button>
+                    <button @click="borrarDigitoPin()" class="p-4 rounded-2xl bg-red-900/30 text-red-300 flex items-center justify-center active:scale-95">
+                        <span class="material-symbols-outlined">backspace</span>
+                    </button>
+                </div>
+            </div>
+        </template>
+
+        <!-- LOADER CON BOTÓN DE CANCELAR -->
+        <div x-show="loading" class="fixed inset-0 z-[150] bg-black/85 flex flex-col items-center justify-center p-6 text-center backdrop-blur-sm" x-cloak>
+            <div class="animate-spin rounded-full h-14 w-14 border-4 border-blue-500 border-t-transparent mb-4"></div>
+            <p class="font-bold text-sm text-white mb-1" x-text="statusMsg || 'Procesando...'"></p>
+            <p class="text-[11px] text-slate-400 mb-5">Por favor espera un momento</p>
+            <button @click="forzarCancelacion()" class="px-5 py-2 bg-red-600/30 text-red-300 border border-red-500/40 rounded-full text-xs font-bold uppercase tracking-wider">Cancelar proceso</button>
+        </div>
+
+        <!-- VISOR DE DOCUMENTOS / IMÁGENES / PDF / TEXTO / AUDIO / ARCHIVOS CON PELLIZCO (2 DEDOS) -->
+        <div x-show="docViewer" class="fixed inset-0 z-[120] bg-slate-950 flex flex-col w-full h-full" x-cloak>
+            <div class="p-3 bg-slate-900 border-b border-white/10 flex items-center justify-between gap-2 flex-wrap">
+                <div class="flex items-center gap-2 min-w-0 flex-grow">
+                    <span class="material-symbols-outlined text-blue-400 flex-shrink-0" x-text="obtenerIconoArchivo(docActual || {})"></span>
+                    <h3 class="font-bold text-xs text-white truncate" x-text="docActual?.nombre"></h3>
+                    <template x-if="docActual?.textoOCR">
+                        <button @click="verPanelOCR = !verPanelOCR" class="px-2 py-1 rounded-lg text-[10px] font-black uppercase bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 flex-shrink-0">
+                            OCR
+                        </button>
+                    </template>
+                </div>
+                <div class="flex items-center gap-1.5 flex-shrink-0">
+                    <button @click="zoomOut()" class="w-8 h-8 rounded-lg bg-slate-800 text-white flex items-center justify-center font-black text-base active:scale-90">-</button>
+                    <button @click="zoomReset()" class="px-2 h-8 rounded-lg bg-slate-800 text-blue-300 flex items-center justify-center font-black text-[10px]" x-text="zoomWidth + '%'"></button>
+                    <button @click="zoomIn()" class="w-8 h-8 rounded-lg bg-slate-800 text-white flex items-center justify-center font-black text-base active:scale-90">+</button>
+                    <button @click="cerrarVisor()" class="w-8 h-8 rounded-lg bg-red-600 text-white flex items-center justify-center font-black active:scale-90">
+                        <span class="material-symbols-outlined text-lg">close</span>
+                    </button>
+                </div>
+            </div>
+
+            <div x-show="verPanelOCR && docActual?.textoOCR" class="bg-slate-900/95 border-b border-emerald-500/20 p-3 max-h-36 overflow-y-auto">
+                <div class="flex items-center justify-between mb-1">
+                    <span class="text-[10px] font-black uppercase text-emerald-400">Texto reconocido (OCR ES/EN)</span>
+                    <button @click="copiarAlPortapapeles(docActual.textoOCR, 'Texto OCR copiado')" class="text-[10px] font-bold text-blue-400">Copiar texto</button>
+                </div>
+                <p class="text-xs text-slate-200 whitespace-pre-wrap select-text" x-text="docActual?.textoOCR"></p>
+            </div>
+
+            <div class="zoom-scroll-container flex-grow"
+                 @touchstart="onPinchStart($event)"
+                 @touchmove="onPinchMove($event)"
+                 @touchend="onPinchEnd()">
+                <div class="zoom-inner">
+                    <div :style="'width: calc((100vw - 1.5rem) * (' + zoomWidth + ' / 100)); flex-shrink: 0; transition: ' + (pellizcando ? 'none' : 'width 0.14s ease-out') + ';'">
+                        <template x-if="obtenerTipoArchivo(docActual || {}) === 'PDF'">
+                            <div class="w-full">
+                                <div x-show="cargandoPDF" class="text-center p-10 text-slate-400 text-xs font-bold">Cargando páginas del PDF...</div>
+                                <div id="pdf-viewer-container"></div>
+                            </div>
+                        </template>
+
+                        <template x-if="obtenerTipoArchivo(docActual || {}) === 'IMG'">
+                            <img :src="docActual?.dataBase64" class="w-full h-auto rounded-xl shadow-2xl select-none">
+                        </template>
+
+                        <template x-if="obtenerTipoArchivo(docActual || {}) === 'AUDIO'">
+                            <div class="card-doc p-6 max-w-md mx-auto w-full text-center space-y-4 mt-6">
+                                <span class="material-symbols-outlined text-5xl text-purple-400">audio_file</span>
+                                <h4 class="font-black text-white text-sm" x-text="docActual?.fileName || docActual?.nombre"></h4>
+                                <audio controls :src="docActual?.dataBase64" class="w-full"></audio>
+                            </div>
+                        </template>
+
+                        <template x-if="obtenerTipoArchivo(docActual || {}) === 'TEXTO'">
+                            <div class="card-doc p-4 max-w-2xl mx-auto w-full mt-4">
+                                <pre class="text-xs text-slate-200 whitespace-pre-wrap break-words font-mono select-text" x-text="contenidoTextoVisor"></pre>
+                            </div>
+                        </template>
+
+                        <template x-if="obtenerTipoArchivo(docActual || {}) === 'EXTERNO'">
+                            <div class="card-doc p-6 max-w-sm mx-auto w-full text-center space-y-4 mt-8">
+                                <div class="w-16 h-16 rounded-2xl bg-slate-800 mx-auto flex items-center justify-center border border-white/10">
+                                    <span class="material-symbols-outlined text-4xl" :class="obtenerColorIconoArchivo(docActual || {})" x-text="obtenerIconoArchivo(docActual || {})"></span>
+                                </div>
+                                <div>
+                                    <h4 class="font-black text-white text-sm break-all" x-text="docActual?.fileName || docActual?.nombre"></h4>
+                                    <p class="text-[11px] text-slate-400 mt-1" x-text="'Formato: .' + (docActual?.fileExt || 'archivo') + (docActual?.tamanoTexto ? ' • ' + docActual.tamanoTexto : '')"></p>
+                                </div>
+                                <button @click="descargarOCompartirDoc(docActual)" class="w-full py-3 bg-blue-600 hover:bg-blue-500 rounded-xl font-black text-white uppercase text-xs flex items-center justify-center gap-2 shadow-lg">
+                                    <span class="material-symbols-outlined text-lg">download</span> Abrir / Descargar Archivo
+                                </button>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODAL CAMBIAR COLOR DE CARPETA (LONG PRESS) -->
+        <div x-show="modalCambiarColor" class="fixed inset-0 z-[140] bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm" x-transition x-cloak>
+            <div class="card-doc p-6 w-full max-w-xs space-y-4 shadow-2xl border-blue-500/30">
+                <div class="flex justify-between items-center border-b border-white/10 pb-2">
+                    <h3 class="text-xs font-black text-white uppercase tracking-wider flex items-center gap-1.5">
+                        <span class="material-symbols-outlined text-blue-400 text-lg">palette</span> Color de Carpeta
+                    </h3>
+                    <button @click="modalCambiarColor = false" class="text-slate-400 hover:text-white"><span class="material-symbols-outlined text-lg">close</span></button>
+                </div>
+                <p class="text-xs text-slate-300 font-bold" x-text="carpetaColorTarget?.nombre"></p>
+                <div class="grid grid-cols-6 gap-2 pt-1">
+                    <template x-for="col in coloresDisponibles" :key="col.id">
+                        <button type="button" @click="aplicarNuevoColorCarpeta(col.id)" 
+                                class="w-8 h-8 rounded-full border-2 flex items-center justify-center transition-transform active:scale-90"
+                                :class="[col.bgLight, carpetaColorTarget?.color === col.id ? 'border-white scale-110' : 'border-transparent']">
+                            <span class="w-4 h-4 rounded-full" :class="col.bg.replace('/40', '')"></span>
+                        </button>
+                    </template>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODAL NUEVA CARPETA -->
+        <div x-show="modalNuevaCarpeta" class="fixed inset-0 z-[130] bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm" x-transition x-cloak>
+            <div class="card-doc p-6 w-full max-w-sm space-y-4 shadow-2xl border-blue-500/30">
+                <div class="flex justify-between items-center border-b border-white/10 pb-2">
+                    <h3 class="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
+                        <span class="material-symbols-outlined text-blue-400">create_new_folder</span> Nueva Carpeta
+                    </h3>
+                    <button @click="modalNuevaCarpeta = false" class="text-slate-400 hover:text-white"><span class="material-symbols-outlined">close</span></button>
+                </div>
+                <p class="text-[11px] text-slate-400 font-bold uppercase" x-text="'En sección: ' + obtenerNombreCategoria(categoriaSeleccionada)"></p>
+                <input type="text" x-model="nombreNuevaCarpeta" placeholder="Ej: DICIEMBRE 2026 o SEGURO" class="w-full p-3.5 rounded-2xl text-xs font-bold outline-none uppercase">
+                
+                <div class="space-y-1.5 pt-1">
+                    <label class="text-[10px] font-black uppercase text-slate-400">Elige un color</label>
+                    <div class="grid grid-cols-6 gap-2">
+                        <template x-for="col in coloresDisponibles" :key="col.id">
+                            <button type="button" @click="colorNuevaCarpeta = col.id" 
+                                    class="w-8 h-8 rounded-full border-2 flex items-center justify-center transition-transform active:scale-90"
+                                    :class="[col.bgLight, colorNuevaCarpeta === col.id ? 'border-white scale-110' : 'border-transparent']">
+                                <span class="w-4 h-4 rounded-full" :class="col.bg.replace('/40', '')"></span>
+                            </button>
+                        </template>
+                    </div>
+                </div>
+
+                <div class="flex gap-2 pt-2">
+                    <button @click="modalNuevaCarpeta = false" class="w-1/2 py-3 bg-slate-700 rounded-xl font-black text-white uppercase text-xs">Cancelar</button>
+                    <button @click="crearCarpeta()" class="w-1/2 py-3 bg-blue-600 rounded-xl font-black text-white uppercase text-xs">Crear</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODAL MOVER DOCUMENTO -->
+        <div x-show="modalMover" class="fixed inset-0 z-[130] bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm" x-transition x-cloak>
+            <div class="card-doc p-6 w-full max-w-sm space-y-4 shadow-2xl border-purple-500/30">
+                <div class="flex justify-between items-center border-b border-white/10 pb-2">
+                    <h3 class="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
+                        <span class="material-symbols-outlined text-purple-400">drive_file_move</span> Mover Documento
+                    </h3>
+                    <button @click="modalMover = false" class="text-slate-400 hover:text-white"><span class="material-symbols-outlined">close</span></button>
+                </div>
+                <p class="text-xs font-bold text-slate-300 truncate" x-text="docEditando?.nombre"></p>
+
+                <div class="space-y-3">
+                    <div>
+                        <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Categoría</label>
+                        <select x-model="nuevaCatMover" @change="nuevaSubMover = ''" class="w-full p-3 rounded-xl text-xs font-bold outline-none uppercase">
+                            <template x-for="cat in categorias" :key="cat.id">
+                                <option :value="cat.id" x-text="cat.nombre"></option>
+                            </template>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="text-[10px] font-black uppercase text-slate-400 block mb-1">Carpeta de destino</label>
+                        <select x-model="nuevaSubMover" class="w-full p-3 rounded-xl text-xs font-bold outline-none uppercase">
+                            <option value="">(Sin carpeta / Suelto en sección)</option>
+                            <template x-for="sub in obtenerSubcarpetasDeCat(nuevaCatMover)" :key="sub.id">
+                                <option :value="sub.nombre" x-text="'📁 ' + sub.nombre"></option>
+                            </template>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="flex gap-2 pt-2">
+                    <button @click="modalMover = false" class="w-1/2 py-3 bg-slate-700 rounded-xl font-black text-white uppercase text-xs">Cancelar</button>
+                    <button @click="guardarMoverDocumento()" class="w-1/2 py-3 bg-purple-600 rounded-xl font-black text-white uppercase text-xs">Mover</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODAL RENOVAR CADUCIDAD -->
+        <div x-show="modalRenovar" class="fixed inset-0 z-[130] bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm" x-transition x-cloak>
+            <div class="card-doc p-6 w-full max-w-sm space-y-4 shadow-2xl">
+                <div class="flex justify-between items-center border-b border-white/10 pb-2">
+                    <h3 class="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
+                        <span class="material-symbols-outlined text-blue-400">edit_calendar</span> Renovar Caducidad
+                    </h3>
+                    <button @click="modalRenovar = false" class="text-slate-400 hover:text-white"><span class="material-symbols-outlined">close</span></button>
+                </div>
+                <p class="text-xs font-bold text-slate-300 truncate" x-text="docEditando?.nombre"></p>
+                <input type="date" x-model="nuevaFechaEdicion" class="w-full p-3.5 rounded-2xl text-xs font-bold outline-none uppercase">
+                <div class="flex gap-2 pt-2">
+                    <button @click="modalRenovar = false" class="w-1/2 py-3 bg-slate-700 rounded-xl font-black text-white uppercase text-xs">Cancelar</button>
+                    <button @click="guardarNuevaFecha()" class="w-1/2 py-3 bg-blue-600 rounded-xl font-black text-white uppercase text-xs">Guardar Fecha</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- CAJA FUERTE CIFRADA (AES-256) -->
+        <div x-show="modalCajaFuerte" class="fixed inset-0 z-[220] bg-slate-950/95 flex items-center justify-center p-4 backdrop-blur-md overflow-y-auto" x-transition x-cloak>
+            <div class="card-doc p-6 w-full max-w-md space-y-5 shadow-2xl border-amber-500/30 my-auto">
+                <div class="flex justify-between items-center border-b border-white/10 pb-3">
+                    <div class="flex items-center gap-2">
+                        <span class="material-symbols-outlined text-2xl text-amber-400">lock</span>
+                        <div>
+                            <h3 class="text-sm font-black text-white uppercase tracking-wider">Caja Fuerte Privada</h3>
+                            <p class="text-[9px] text-slate-400 font-bold">Cifrado nativo AES-256 • OCR ES/EN</p>
+                        </div>
+                    </div>
+                    <button @click="cerrarCajaFuerte()" class="text-slate-400 hover:text-white">
+                        <span class="material-symbols-outlined">close</span>
+                    </button>
+                </div>
+
+                <div x-show="vaultToast" class="bg-amber-500/20 border border-amber-400/40 text-amber-200 text-xs font-bold p-2.5 rounded-xl text-center">
+                    <span x-text="vaultToast"></span>
+                </div>
+
+                <template x-if="!vaultDesbloqueado">
+                    <div class="space-y-4">
+                        <template x-if="!vaultConfigurado">
+                            <div class="space-y-3">
+                                <p class="text-xs text-slate-300 leading-relaxed">
+                                    Crea tu <strong class="text-amber-300">contraseña maestra</strong> para cifrar tus datos e imágenes privadas. No se guarda en texto plano.
+                                </p>
+                                <input type="password" x-model="vaultMasterInput" placeholder="Nueva clave maestra (mín. 4 caracteres)" class="w-full p-3.5 rounded-2xl text-xs font-bold outline-none">
+                                <input type="password" x-model="vaultMasterConfirm" placeholder="Repite la clave maestra" class="w-full p-3.5 rounded-2xl text-xs font-bold outline-none">
+                                <button @click="procesarAccesoVault()" class="w-full py-3.5 bg-amber-600 hover:bg-amber-500 rounded-2xl font-black text-white uppercase text-xs tracking-wider shadow-lg">
+                                    Crear y Bloquear Caja Fuerte
+                                </button>
+                            </div>
+                        </template>
+
+                        <template x-if="vaultConfigurado">
+                            <div class="space-y-3">
+                                <p class="text-xs text-slate-300">Introduce tu clave maestra para descifrar la Caja Fuerte:</p>
+                                <input type="password" x-model="vaultMasterInput" @keyup.enter="procesarAccesoVault()" placeholder="Clave maestra" class="w-full p-3.5 rounded-2xl text-xs font-bold outline-none">
+                                <button @click="procesarAccesoVault()" class="w-full py-3.5 bg-amber-600 hover:bg-amber-500 rounded-2xl font-black text-white uppercase text-xs tracking-wider shadow-lg">
+                                    Desbloquear Caja Fuerte
+                                </button>
+                            </div>
+                        </template>
+
+                        <p x-show="vaultError" x-text="vaultError" class="text-red-400 text-xs font-bold text-center"></p>
+                    </div>
+                </template>
+
+                <template x-if="vaultDesbloqueado">
+                    <div class="space-y-4">
+                        <div class="grid grid-cols-2 gap-2 bg-slate-900/90 p-1.5 rounded-2xl border border-white/5">
+                            <button @click="vaultTab = 'detalle'" class="py-2 rounded-xl text-xs font-black uppercase transition-colors flex items-center justify-center gap-1.5"
+                                    :class="vaultTab === 'detalle' ? 'bg-amber-600 text-white' : 'text-slate-400 hover:text-white'">
+                                <span class="material-symbols-outlined text-base">key</span> Detalle
+                            </button>
+                            <button @click="vaultTab = 'imagenes'; mostrarFormDetalle = false;" class="py-2 rounded-xl text-xs font-black uppercase transition-colors flex items-center justify-center gap-1.5"
+                                    :class="vaultTab === 'imagenes' ? 'bg-amber-600 text-white' : 'text-slate-400 hover:text-white'">
+                                <span class="material-symbols-outlined text-base">photo_library</span> Imágenes
+                            </button>
+                        </div>
+
+                        <div x-show="vaultTab === 'detalle'" class="space-y-3">
+                            <div class="flex items-center justify-between">
+                                <span class="text-[11px] font-black uppercase text-slate-400" x-text="(vaultDatos.claves?.length || 0) + ' registros'"></span>
+                                <button @click="mostrarFormDetalle = !mostrarFormDetalle" class="px-3 py-1.5 bg-amber-600/20 text-amber-300 border border-amber-500/30 rounded-xl text-[11px] font-black uppercase flex items-center gap-1">
+                                    <span class="material-symbols-outlined text-sm" x-text="mostrarFormDetalle ? 'close' : 'add'"></span>
+                                    <span x-text="mostrarFormDetalle ? 'Cerrar' : 'Añadir'"></span>
+                                </button>
+                            </div>
+
+                            <div x-show="mostrarFormDetalle" class="bg-slate-900/80 p-3.5 rounded-2xl border border-white/10 space-y-2.5">
+                                <input type="text" x-model="nuevaClave.categoria" placeholder="Etiqueta (Ej: BANCA, TRABAJO, SEGURO)" class="w-full p-2.5 rounded-xl text-xs font-bold outline-none uppercase">
+                                <input type="text" x-model="nuevaClave.usuario" placeholder="Usuario / Referencia / IBAN / Nº" class="w-full p-2.5 rounded-xl text-xs font-bold outline-none">
+                                <input type="text" x-model="nuevaClave.password" placeholder="Contraseña / Código / Dato secreto" class="w-full p-2.5 rounded-xl text-xs font-bold outline-none">
+                                <input type="text" x-model="nuevaClave.nota" placeholder="Nota adicional (opcional)" class="w-full p-2.5 rounded-xl text-xs font-bold outline-none">
+                                <button @click="guardarClaveVault()" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 rounded-xl font-black text-white uppercase text-xs">
+                                    Guardar Cifrado
+                                </button>
+                            </div>
+
+                            <div class="space-y-2 max-h-60 overflow-y-auto pr-1">
+                                <template x-if="(vaultDatos.claves?.length || 0) === 0">
+                                    <p class="text-center text-xs text-slate-500 py-6">No hay registros guardados en Detalle.</p>
+                                </template>
+                                <template x-for="(item, idx) in vaultDatos.claves" :key="item.id || idx">
+                                    <div class="bg-slate-900/75 p-3 rounded-2xl border border-white/5 space-y-2">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <button @click="item.desplegado = !item.desplegado" class="text-left flex-grow min-w-0">
+                                                <span class="text-[9px] font-black uppercase bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded" x-text="item.categoria || 'GENERAL'"></span>
+                                                <p class="text-xs font-black text-white truncate mt-1" x-text="item.usuario"></p>
+                                            </button>
+                                            <div class="flex items-center gap-1 flex-shrink-0">
+                                                <button @click="item.visible = !item.visible" class="p-1.5 text-slate-400 hover:text-white">
+                                                    <span class="material-symbols-outlined text-base" x-text="item.visible ? 'visibility_off' : 'visibility'"></span>
+                                                </button>
+                                                <button @click="copiarAlPortapapeles(item.password, 'Copiado al portapapeles')" class="p-1.5 text-blue-400 hover:text-blue-300">
+                                                    <span class="material-symbols-outlined text-base">content_copy</span>
+                                                </button>
+                                                <button @click="borrarItemVault('claves', idx)" class="p-1.5 text-slate-500 hover:text-red-400">
+                                                    <span class="material-symbols-outlined text-base">delete</span>
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div x-show="item.visible || item.desplegado" class="text-xs bg-slate-950/70 p-2 rounded-xl border border-white/5 space-y-1">
+                                            <p class="text-slate-300"><strong class="text-slate-400">Clave/Dato:</strong> <span x-text="item.password"></span></p>
+                                            <p x-show="item.nota" class="text-slate-400 text-[11px]"><strong class="text-slate-500">Nota:</strong> <span x-text="item.nota"></span></p>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+
+                        <div x-show="vaultTab === 'imagenes'" class="space-y-3">
+                            <div class="bg-slate-900/80 p-3 rounded-2xl border border-white/10 space-y-2">
+                                <input type="text" x-model="tituloImagenVault" placeholder="Título de la imagen privada (opcional)" class="w-full p-2.5 rounded-xl text-xs font-bold outline-none">
+                                <div class="grid grid-cols-2 gap-2">
+                                    <button @click="capturandoEnVault = true; $nextTick(() => $refs.vaultCamInput.click())" class="py-2.5 bg-amber-600 hover:bg-amber-500 rounded-xl font-black text-white uppercase text-[10px] flex items-center justify-center gap-1">
+                                        <span class="material-symbols-outlined text-base">photo_camera</span> Foto + OCR
+                                    </button>
+                                    <button @click="capturandoEnVault = true; $nextTick(() => $refs.vaultFileInput.click())" class="py-2.5 bg-slate-700 hover:bg-slate-600 rounded-xl font-black text-white uppercase text-[10px] flex items-center justify-center gap-1">
+                                        <span class="material-symbols-outlined text-base">image</span> Galería + OCR
+                                    </button>
+                                </div>
+                                <input type="file" x-ref="vaultCamInput" accept="image/*" capture="environment" class="hidden" @change="subirImagenVaultConOCR($event)">
+                                <input type="file" x-ref="vaultFileInput" accept="image/*" class="hidden" @change="subirImagenVaultConOCR($event)">
+                            </div>
+
+                            <input type="text" x-model="busquedaVaultImg" placeholder="Buscar imagen o texto OCR (ES/EN)..." class="w-full p-2.5 rounded-xl text-xs font-bold outline-none">
+
+                            <div class="space-y-2 max-h-52 overflow-y-auto pr-1">
+                                <template x-if="imagenesVaultFiltradas.length === 0">
+                                    <p class="text-center text-xs text-slate-500 py-5">No hay imágenes cifradas guardadas.</p>
+                                </template>
+                                <template x-for="img in imagenesVaultFiltradas" :key="img.id">
+                                    <div class="bg-slate-900/75 p-2.5 rounded-2xl border border-white/5 flex items-center justify-between gap-2">
+                                        <div @click="abrirVisorImagenVault(img)" class="flex items-center gap-2.5 min-w-0 flex-grow cursor-pointer">
+                                            <img :src="img.dataBase64" class="w-11 h-11 rounded-xl object-cover border border-white/10 flex-shrink-0">
+                                            <div class="min-w-0">
+                                                <p class="text-xs font-black text-white truncate" x-text="img.titulo"></p>
+                                                <p class="text-[10px] text-slate-400" x-text="img.fecha + (img.textoOCR ? ' • OCR ES/EN listo' : '')"></p>
+                                            </div>
+                                        </div>
+                                        <button @click="borrarImagenVault(img.id)" class="p-1.5 text-slate-500 hover:text-red-400 flex-shrink-0">
+                                            <span class="material-symbols-outlined text-base">delete</span>
+                                        </button>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+
+                        <button @click="cerrarCajaFuerte()" class="w-full py-2.5 bg-slate-800 hover:bg-slate-700 rounded-xl font-black text-slate-300 uppercase text-[11px]">
+                            Bloquear y Cerrar Caja Fuerte
+                        </button>
+                    </div>
+                </template>
+            </div>
+        </div>
+
+        <!-- MODAL AJUSTES -->
+        <div x-show="modalAjustes" class="fixed inset-0 z-[140] bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm" x-transition x-cloak>
+            <div class="card-doc p-6 w-full max-w-sm space-y-5 shadow-2xl border-blue-500/30 max-h-[90vh] overflow-y-auto">
+                <div class="flex justify-between items-center border-b border-white/10 pb-3">
+                    <h3 class="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
+                        <span class="material-symbols-outlined text-blue-400">settings</span> Ajustes y Seguridad
+                    </h3>
+                    <button @click="modalAjustes = false" class="text-slate-400 hover:text-white"><span class="material-symbols-outlined">close</span></button>
+                </div>
+
+                <div class="space-y-4">
+                    <div class="flex items-center justify-between bg-slate-900/50 p-3 rounded-2xl border border-white/5">
+                        <div class="flex items-center gap-2.5">
+                            <span class="material-symbols-outlined text-blue-400">fingerprint</span>
+                            <div>
+                                <h4 class="text-xs font-bold text-white">Bloqueo por PIN</h4>
+                                <p class="text-[10px] text-slate-400">Pedir PIN al abrir la bóveda</p>
+                            </div>
+                        </div>
+                        <input type="checkbox" x-model="bloqueoPinActivo" @change="guardarAjusteBloqueo()" class="w-5 h-5 accent-blue-500 rounded cursor-pointer">
+                    </div>
+
+                    <div class="bg-slate-900/50 p-3 rounded-2xl border border-white/5 space-y-2">
+                        <label class="text-[10px] font-black uppercase text-slate-400 block">Cambiar PIN (4 números)</label>
+                        <div class="flex gap-2">
+                            <input type="password" x-model="pinNuevoAjuste" maxlength="4" placeholder="Nuevo PIN" class="w-full p-2.5 rounded-xl text-xs font-bold outline-none text-center tracking-widest">
+                            <button @click="guardarNuevoPin()" class="px-4 py-2.5 bg-blue-600 rounded-xl font-black text-white uppercase text-[10px] flex-shrink-0">Guardar</button>
+                        </div>
+                    </div>
+
+                    <button @click="activarNotificacionesManual()" class="w-full py-3 bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 rounded-2xl font-black uppercase text-xs flex items-center justify-center gap-2">
+                        <span class="material-symbols-outlined text-lg">notifications_active</span> Activar Alertas de Caducidad
+                    </button>
+
+                    <button @click="abrirCajaFuerte()" class="w-full py-3 bg-amber-600/20 text-amber-300 border border-amber-500/30 rounded-2xl font-black uppercase text-xs flex items-center justify-center gap-2">
+                        <span class="material-symbols-outlined text-lg">lock</span> Abrir Caja Fuerte Privada
+                    </button>
+
+                    <button @click="exportarCopiaSeguridad()" class="w-full py-3 bg-emerald-600/20 text-emerald-300 border border-emerald-500/30 rounded-2xl font-black uppercase text-xs flex items-center justify-center gap-2">
+                        <span class="material-symbols-outlined text-lg">download</span> Exportar Copia JSON
+                    </button>
+
+                    <button @click="descargarIconosPNG()" class="w-full py-3 bg-blue-600/20 text-blue-300 border border-blue-500/30 rounded-2xl font-black uppercase text-xs flex items-center justify-center gap-2">
+                        <span class="material-symbols-outlined text-lg">image</span> Iconos PNG (192 / 512)
+                    </button>
+
+                    <button @click="cerrarSesion()" class="w-full py-3 bg-red-600/20 text-red-400 border border-red-500/30 rounded-2xl font-black uppercase text-xs flex items-center justify-center gap-2">
+                        <span class="material-symbols-outlined text-lg">logout</span> Cerrar Sesión
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- CONTENEDOR CENTRAL -->
+        <div class="flex-grow">
+            <!-- CABECERA STICKY -->
+            <header class="sticky top-0 z-30 bg-slate-900/90 backdrop-blur-md border-b border-white/5 px-4 py-3 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="material-symbols-outlined text-blue-500 text-2xl flex-shrink-0">shield</span>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-1.5">
+                            <h1 class="font-black text-base text-white tracking-tight truncate">DocSafe</h1>
+                            <span class="text-[9px] font-bold text-slate-400 bg-slate-800 px-1.5 py-0.5 rounded">v4.5.4</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-1.5 flex-shrink-0">
+                    <button @click="modalTutorial = true" title="Ayuda" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center font-black text-sm active:scale-95">
+                        ?
+                    </button>
+
+                    <button @click="modoSoloCaducados = !modoSoloCaducados; categoriaSeleccionada = null; subcarpetaSeleccionada = null;"
+                            title="Caducados y próximos a vencer"
+                            class="relative w-9 h-9 rounded-xl flex items-center justify-center active:scale-95 transition-all"
+                            :class="[modoSoloCaducados ? 'bg-red-600 text-white' : 'bg-slate-800 text-slate-300 hover:bg-slate-700', hayCaducadosAlerta ? 'alerta-caducado-activa' : '']">
+                        <span class="material-symbols-outlined text-xl">notifications_active</span>
+                        <span x-show="totalCaducados > 0" class="absolute -top-1 -right-1 bg-red-500 text-white text-[9px] font-black w-4 h-4 rounded-full flex items-center justify-center" x-text="totalCaducados"></span>
+                    </button>
+
+                    <button @click="modalAjustes = true" title="Ajustes" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center active:scale-95">
+                        <span class="material-symbols-outlined text-xl">settings</span>
+                    </button>
+
+                    <button @click="toggleEditor()" class="px-3 h-9 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-black text-xs uppercase flex items-center gap-1 shadow-lg active:scale-95">
+                        <span class="material-symbols-outlined text-lg" x-text="showEditor ? 'close' : 'add'"></span>
+                        <span x-text="showEditor ? 'Cerrar' : 'Añadir'"></span>
+                    </button>
+                </div>
+            </header>
+
+            <!-- CONTENIDO PRINCIPAL -->
+            <main class="p-4 space-y-5 max-w-4xl mx-auto">
+
+                <!-- BUSCADOR GLOBAL -->
+                <div class="relative">
+                    <span class="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xl">search</span>
+                    <input type="text" x-model="busquedaQuery" placeholder="Buscar documento, carpeta, formato o texto OCR (ES/EN)..." class="w-full pl-11 pr-9 py-3 rounded-2xl text-xs font-bold outline-none">
+                    <button x-show="busquedaQuery.trim() !== ''" @click="busquedaQuery = ''" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white">
+                        <span class="material-symbols-outlined text-lg">close</span>
+                    </button>
+                </div>
+
+                <!-- RESULTADOS DE BÚSQUEDA -->
+                <template x-if="busquedaQuery.trim() !== ''">
+                    <div class="space-y-3">
+                        <div class="flex items-center justify-between px-1">
+                            <h2 class="text-xs font-black uppercase tracking-widest text-blue-400">Resultados de búsqueda</h2>
+                            <span class="text-[10px] font-bold text-slate-400" x-text="docsFiltradosBusqueda.length + ' encontrados'"></span>
+                        </div>
+                        <template x-if="docsFiltradosBusqueda.length === 0">
+                            <div class="card-doc p-8 text-center text-slate-500 text-xs font-bold">No se encontraron documentos.</div>
+                        </template>
+                        <div class="grid gap-3">
+                            <template x-for="doc in docsFiltradosBusqueda" :key="doc.id">
+                                <div class="card-doc p-3.5 flex items-center justify-between gap-2 cursor-pointer" @click="abrirVisor(doc)">
+                                    <div class="flex items-center gap-3 min-w-0 flex-grow">
+                                        <span class="material-symbols-outlined text-2xl flex-shrink-0" :class="obtenerColorIconoArchivo(doc)" x-text="obtenerIconoArchivo(doc)"></span>
+                                        <div class="min-w-0">
+                                            <h3 class="font-black text-white text-xs truncate" x-text="doc.nombre"></h3>
+                                            <p class="text-[9px] text-slate-400 font-bold truncate" x-text="obtenerNombreCategoria(doc.categoria) + (doc.subcarpeta ? ' / ' + doc.subcarpeta : '')"></p>
+                                        </div>
+                                    </div>
+                                    <span class="text-[9px] font-black uppercase bg-slate-800 px-2 py-1 rounded text-slate-300" x-text="obtenerEtiquetaExt(doc)"></span>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </template>
+
+                <!-- VISTA CADUCADOS / PRÓXIMOS A VENCER -->
+                <template x-if="modoSoloCaducados && busquedaQuery.trim() === ''">
+                    <div class="space-y-3">
+                        <div class="flex items-center justify-between bg-red-950/40 border border-red-500/30 p-3.5 rounded-2xl">
+                            <span class="text-xs font-black uppercase text-red-300">Caducados o vencen en 30 días</span>
+                            <button @click="modoSoloCaducados = false" class="text-xs font-black text-white bg-red-600 px-3 py-1 rounded-xl">Volver</button>
+                        </div>
+                        <template x-if="docsCaducadosLista.length === 0">
+                            <div class="card-doc p-8 text-center text-slate-400 text-xs font-bold">No hay documentos caducados ni próximos a vencer.</div>
+                        </template>
+                        <div class="grid gap-3">
+                            <template x-for="doc in docsCaducadosLista" :key="doc.id">
+                                <div class="card-doc p-3.5 expiry-warning flex items-center justify-between gap-2">
+                                    <div @click="abrirVisor(doc)" class="min-w-0 flex-grow cursor-pointer">
+                                        <h3 class="font-black text-white text-xs truncate" x-text="doc.nombre"></h3>
+                                        <p class="text-[10px] font-bold text-red-300" x-text="'Vence: ' + formatDate(doc.fecha)"></p>
+                                    </div>
+                                    <button @click="abrirModalRenovar(doc)" class="px-3 py-1.5 bg-blue-600 rounded-xl text-[10px] font-black text-white uppercase">Renovar</button>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </template>
+
+                <!-- PANEL DE ALTA / ESCANEO / SUBIDA -->
+                <section x-show="showEditor" x-transition class="card-doc p-5 space-y-4 border-blue-500/30 shadow-xl">
+                    <div class="flex items-center justify-between border-b border-white/10 pb-2.5">
+                        <h2 class="text-xs font-black uppercase tracking-wider text-blue-400 flex items-center gap-1.5">
+                            <span class="material-symbols-outlined text-base">add_circle</span> Nuevo Documento
+                        </h2>
+                        <button @click="showEditor = false" class="text-slate-400 hover:text-white"><span class="material-symbols-outlined text-lg">close</span></button>
+                    </div>
+
+                    <div class="space-y-3">
+                        <input type="text" x-model="nuevo.nombre" placeholder="Nombre del documento" class="w-full p-3.5 rounded-2xl text-xs font-bold outline-none">
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <select x-model="nuevo.categoria" @change="nuevo.subcarpeta = ''; actualizarNombreSugerido();" class="w-full p-3.5 rounded-2xl text-xs font-bold outline-none uppercase">
+                                <template x-for="cat in categorias" :key="cat.id">
+                                    <option :value="cat.id" x-text="cat.nombre"></option>
+                                </template>
+                            </select>
+
+                            <select x-model="nuevo.subcarpeta" class="w-full p-3.5 rounded-2xl text-xs font-bold outline-none uppercase">
+                                <option value="">(Sin carpeta / Raíz)</option>
+                                <template x-for="sub in obtenerSubcarpetasDeCat(nuevo.categoria)" :key="sub.id">
+                                    <option :value="sub.nombre" x-text="'📁 ' + sub.nombre"></option>
+                                </template>
+                            </select>
+                        </div>
+
+                        <input type="date" x-model="nuevo.fecha" class="w-full p-4 rounded-2xl text-xs font-bold outline-none uppercase">
+                        
+                        <div class="bg-slate-900/80 p-3.5 rounded-2xl border border-slate-700/80 flex items-center justify-between">
+                            <div class="flex items-center gap-2.5">
+                                <span class="material-symbols-outlined text-emerald-400">picture_as_pdf</span>
+                                <div>
+                                    <h4 class="text-xs font-bold text-white">Convertir imagen de galería a PDF + OCR (ES/EN)</h4>
+                                    <p class="text-[9px] text-slate-400">Solo aplica al elegir imágenes desde ARCHIVO</p>
+                                </div>
+                            </div>
+                            <input type="checkbox" x-model="convertirImagenAPDF" class="w-5 h-5 accent-emerald-500 rounded cursor-pointer">
+                        </div>
+
+                        <div class="grid grid-cols-3 gap-2 pt-1">
+                            <button @click="$refs.scanInput.click()" class="py-4 bg-emerald-600 rounded-[1.2rem] font-black text-white uppercase text-[10px] flex flex-col items-center justify-center gap-1 shadow-lg active:bg-emerald-700 transition-colors">
+                                <span class="material-symbols-outlined text-2xl">document_scanner</span> ESCANEAR PDF
+                            </button>
+                            <button @click="$refs.camInput.click()" class="py-4 bg-blue-600 rounded-[1.2rem] font-black text-white uppercase text-[10px] flex flex-col items-center justify-center gap-1 shadow-lg active:bg-blue-700 transition-colors">
+                                <span class="material-symbols-outlined text-2xl">photo_camera</span> FOTO COLOR
+                            </button>
+                            <button @click="$refs.fileInput.click()" class="py-4 bg-slate-700 rounded-[1.2rem] font-black text-white uppercase text-[10px] flex flex-col items-center justify-center gap-1 border border-white/10 active:bg-slate-600 transition-colors">
+                                <span class="material-symbols-outlined text-2xl">folder_open</span> ARCHIVO
+                            </button>
+                        </div>
+
+                        <input type="file" x-ref="scanInput" class="hidden" accept="image/*" capture="environment" @change="procesarEscanerPDFDirecto($event)">
+                        <input type="file" x-ref="camInput" class="hidden" accept="image/*" capture="environment" @change="procesarFotoColorDirecta($event)">
+                        <input type="file" x-ref="fileInput" class="hidden" accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.txt,.json,.xml,.zip,.rar,.epub,.mp3,.m4a,.ogg,.wav" @change="procesarArchivoGenerico($event)">
+                    </div>
+                </section>
+
+                <!-- VISTA 1: PRINCIPAL -->
+                <template x-if="!categoriaSeleccionada && !modoSoloCaducados && busquedaQuery.trim() === ''">
+                    <div class="space-y-4">
+                        <div class="flex justify-between items-center px-2">
+                            <h2 class="text-xs font-black uppercase tracking-widest text-slate-400">Categorías de la Bóveda</h2>
+                            <span class="text-[10px] font-bold text-slate-500" x-text="todosLosDocs.length + ' documentos'"></span>
+                        </div>
+                        
+                        <div class="grid grid-cols-2 gap-4 grid-categorias-landscape">
+                            <button @click="seleccionarCategoria('TODOS')" class="card-doc p-5 flex flex-col items-center justify-center gap-3 border-blue-500/20 active:scale-95 transition-transform">
+                                <div class="w-12 h-12 rounded-2xl bg-blue-500/10 flex items-center justify-center text-blue-400">
+                                    <span class="material-symbols-outlined text-3xl">grid_view</span>
+                                </div>
+                                <div class="text-center">
+                                    <h3 class="font-black text-white text-sm">TODOS</h3>
+                                    <p class="text-[10px] text-slate-500 font-bold mt-0.5" x-text="todosLosDocs.length + ' archivos'"></p>
+                                </div>
+                            </button>
+
+                            <template x-for="cat in categorias" :key="cat.id">
+                                <button @click="seleccionarCategoria(cat.id)" class="card-doc p-5 flex flex-col items-center justify-center gap-3 border-slate-700 active:scale-95 transition-transform relative">
+                                    <template x-if="contarCaducadosCat(cat.id) > 0">
+                                        <span class="absolute top-3 right-3 bg-red-500 text-white text-[9px] font-black w-5 h-5 rounded-full flex items-center justify-center" x-text="contarCaducadosCat(cat.id)"></span>
+                                    </template>
+                                    
+                                    <div class="w-12 h-12 rounded-2xl flex items-center justify-center" :class="cat.bg">
+                                        <span class="material-symbols-outlined text-3xl" :class="cat.color" x-text="cat.icono"></span>
+                                    </div>
+                                    <div class="text-center">
+                                        <h3 class="font-black text-white text-sm" x-text="cat.nombre"></h3>
+                                        <p class="text-[10px] text-slate-500 font-bold mt-0.5" x-text="contarDocsCat(cat.id) + ' archivos'"></p>
+                                    </div>
+                                </button>
+                            </template>
+                        </div>
+                    </div>
+                </template>
+
+                <!-- VISTA 2: CATEGORÍA -->
+                <template x-if="categoriaSeleccionada && !subcarpetaSeleccionada && !modoSoloCaducados && busquedaQuery.trim() === ''">
+                    <div class="space-y-5">
+                        <div class="flex items-center justify-between bg-slate-800/80 p-3.5 rounded-2xl border border-white/5 shadow-md">
+                            <button @click="categoriaSeleccionada = null" class="flex items-center gap-2 text-blue-400 text-xs font-black uppercase tracking-wider active:scale-95 transition-transform">
+                                <span class="material-symbols-outlined text-lg">arrow_back</span> Menú Principal
+                            </button>
+                            <span class="text-xs font-black uppercase tracking-widest text-slate-300 bg-slate-900 px-3 py-1 rounded-xl border border-white/5" x-text="obtenerNombreCategoria(categoriaSeleccionada)"></span>
+                        </div>
+
+                        <template x-if="categoriaSeleccionada !== 'TODOS'">
+                            <div class="space-y-3">
+                                <div class="flex justify-between items-center px-1">
+                                    <button @click="desplegarSubcarpetas = !desplegarSubcarpetas" class="flex items-center gap-1.5 text-xs font-black uppercase tracking-widest text-slate-400 hover:text-white transition-colors">
+                                        <span class="material-symbols-outlined text-base transition-transform" :class="desplegarSubcarpetas ? 'rotate-180' : ''">expand_more</span>
+                                        <span>Carpetas de la sección</span>
+                                        <span class="text-[10px] bg-slate-800 px-2 py-0.5 rounded-full text-blue-400 font-black ml-1" x-text="obtenerSubcarpetasDeCat(categoriaSeleccionada).length"></span>
+                                    </button>
+                                    
+                                    <button @click="modalNuevaCarpeta = true" class="px-3.5 py-2 bg-blue-600/20 text-blue-400 border border-blue-500/30 rounded-xl text-xs font-black uppercase flex items-center gap-1 active:scale-95 transition-transform">
+                                        <span class="material-symbols-outlined text-base">create_new_folder</span> Nueva Carpeta
+                                    </button>
+                                </div>
+
+                                <div x-show="desplegarSubcarpetas" x-transition class="grid grid-cols-2 gap-3 grid-carpetas-landscape bg-slate-900/40 p-3 rounded-2xl border border-white/5">
+                                    <template x-for="sub in obtenerSubcarpetasDeCat(categoriaSeleccionada)" :key="sub.id">
+                                        <div @click="subcarpetaSeleccionada = sub.nombre" 
+                                             @touchstart="iniciarLongPress(sub)"
+                                             @touchend="cancelarLongPress()"
+                                             @mousedown="iniciarLongPress(sub)"
+                                             @mouseup="cancelarLongPress()"
+                                             class="card-doc p-3.5 flex items-center justify-between cursor-pointer active:scale-95 transition-transform relative overflow-hidden select-none"
+                                             :class="[obtenerClasesColorCarpeta(sub.color).border, obtenerClasesColorCarpeta(sub.color).bg, esMesActual(sub.nombre) ? 'ring-2 ring-blue-500' : '']">
+                                            
+                                            <template x-if="esMesActual(sub.nombre)">
+                                                <span class="absolute top-0 right-0 bg-blue-600 text-[7px] font-black uppercase px-1.5 py-0.5 rounded-bl-md text-white tracking-wider">MES ACTUAL</span>
+                                            </template>
+
+                                            <div class="flex items-center gap-2.5 min-w-0 pr-1">
+                                                <span class="material-symbols-outlined text-2xl flex-shrink-0" :class="obtenerClasesColorCarpeta(sub.color).text">folder</span>
+                                                <div class="min-w-0">
+                                                    <h4 class="font-black text-white text-xs truncate" x-text="sub.nombre"></h4>
+                                                    <p class="text-[9px] text-slate-400 font-bold" x-text="contarDocsSubcarpeta(categoriaSeleccionada, sub.nombre) + ' docs'"></p>
+                                                </div>
+                                            </div>
+
+                                            <button @click.stop="pedirBorrarSubcarpeta(sub)" class="text-slate-500 hover:text-red-400 p-1 flex-shrink-0">
+                                                <span class="material-symbols-outlined text-base">delete</span>
+                                            </button>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+                        </template>
+
+                        <div class="space-y-3 pt-2">
+                            <h3 class="text-xs font-black uppercase tracking-widest text-slate-400 px-1" x-text="obtenerSubcarpetasDeCat(categoriaSeleccionada).length > 0 ? 'Documentos sueltos' : 'Documentos'"></h3>
+
+                            <div class="grid gap-3">
+                                <template x-if="docsSueltosCategoria.length === 0">
+                                    <div class="text-center p-8 text-slate-600 flex flex-col items-center card-doc">
+                                        <span class="material-symbols-outlined text-5xl mb-3 opacity-40">folder_open</span>
+                                        <p class="font-bold text-xs">No hay documentos sueltos aquí.</p>
+                                    </div>
+                                </template>
+
+                                <template x-for="doc in docsSueltosCategoria" :key="doc.id">
+                                    <div class="card-doc p-3.5 flex items-center justify-between active:scale-[0.99] transition-transform overflow-hidden relative" 
+                                         :class="{'expiry-warning': esCaducado(doc.fecha), 'nomina-style': doc.categoria === 'NÓMINAS'}">
+                                        
+                                        <div class="flex items-center gap-3 flex-grow min-w-0 pr-2 cursor-pointer" @click="abrirVisor(doc)">
+                                            <div class="w-12 h-12 rounded-xl overflow-hidden bg-slate-800 flex items-center justify-center border border-white/10 flex-shrink-0 relative">
+                                                <template x-if="obtenerTipoArchivo(doc) === 'IMG' && doc.dataBase64">
+                                                    <img :src="doc.dataBase64" class="thumb-img opacity-80">
+                                                </template>
+                                                <template x-if="obtenerTipoArchivo(doc) !== 'IMG' || !doc.dataBase64">
+                                                    <span class="material-symbols-outlined text-2xl" :class="obtenerColorIconoArchivo(doc)" x-text="obtenerIconoArchivo(doc)"></span>
+                                                </template>
+                                                <div class="absolute bottom-0 left-0 right-0 bg-black/60 text-center py-0.5 backdrop-blur-sm">
+                                                    <span class="text-[7px] font-black text-white uppercase tracking-widest" x-text="obtenerEtiquetaExt(doc)"></span>
+                                                </div>
+                                            </div>
+
+                                            <div class="min-w-0 flex-grow">
+                                                <h3 class="font-black text-white text-xs truncate mb-0.5" x-text="doc.nombre"></h3>
+                                                <div class="flex items-center gap-1.5 flex-wrap">
+                                                    <span class="text-[8px] font-black bg-blue-500/20 text-blue-400 px-1.5 py-0.5 rounded uppercase" x-text="obtenerNombreCategoria(doc.categoria)"></span>
+                                                    <template x-if="doc.textoOCR">
+                                                        <span class="text-[8px] font-black bg-emerald-500/20 text-emerald-300 px-1.5 py-0.5 rounded uppercase">OCR</span>
+                                                    </template>
+                                                    <template x-if="doc.soloLocal">
+                                                        <span class="text-[8px] font-black bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded uppercase">LOCAL</span>
+                                                    </template>
+                                                    <span class="text-slate-600 text-[10px]">•</span>
+                                                    <p class="text-[9px] font-bold truncate" :class="esCaducado(doc.fecha) ? 'text-red-400' : 'text-slate-400'" x-text="doc.fecha ? formatDate(doc.fecha) : 'Sin caducidad'"></p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        
+                                        <div class="flex items-center gap-1 flex-shrink-0 bg-slate-900/60 p-1 rounded-xl border border-white/5">
+                                            <button @click.stop="abrirModalMover(doc)" title="Mover" class="text-slate-400 p-1 hover:text-purple-400">
+                                                <span class="material-symbols-outlined text-lg">drive_file_move</span>
+                                            </button>
+                                            <button @click.stop="abrirModalRenovar(doc)" title="Renovar" class="text-slate-400 p-1 hover:text-blue-400">
+                                                <span class="material-symbols-outlined text-lg">edit_calendar</span>
+                                            </button>
+                                            <button @click.stop="pedirBorrarDoc(doc)" title="Borrar" class="text-slate-500 p-1 hover:text-red-500">
+                                                <span class="material-symbols-outlined text-lg">delete</span>
+                                            </button>
+                                        </div>
+
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+
+                <!-- VISTA 3: DENTRO DE UNA SUBCARPETA ESPECÍFICA -->
+                <template x-if="categoriaSeleccionada && subcarpetaSeleccionada && !modoSoloCaducados && busquedaQuery.trim() === ''">
+                    <div class="space-y-4">
+                        <div class="card-doc p-4 space-y-3 shadow-xl border-l-4 transition-all"
+                             :class="[obtenerClasesColorCarpeta(obtenerSubcarpetaObjeto(categoriaSeleccionada, subcarpetaSeleccionada)?.color).border, obtenerClasesColorCarpeta(obtenerSubcarpetaObjeto(categoriaSeleccionada, subcarpetaSeleccionada)?.color).bg]">
+                            
+                            <div class="flex items-center justify-between border-b border-white/10 pb-2.5">
+                                <button @click="subcarpetaSeleccionada = null" 
+                                        class="flex items-center gap-2 text-xs font-black uppercase tracking-wider active:scale-95 transition-transform"
+                                        :class="obtenerClasesColorCarpeta(obtenerSubcarpetaObjeto(categoriaSeleccionada, subcarpetaSeleccionada)?.color).text">
+                                    <span class="material-symbols-outlined text-lg">arrow_back</span> Volver a <span x-text="categoriaSeleccionada"></span>
+                                </button>
+                                <span class="text-[9px] font-black text-slate-400 uppercase tracking-widest bg-slate-900/80 px-2.5 py-1 rounded-full border border-white/5" x-text="docsEnSubcarpeta.length + ' archivos'"></span>
+                            </div>
+
+                            <div class="flex items-center gap-3 pt-0.5">
+                                <div class="w-11 h-11 rounded-2xl flex items-center justify-center border border-white/10 flex-shrink-0"
+                                     :class="obtenerClasesColorCarpeta(obtenerSubcarpetaObjeto(categoriaSeleccionada, subcarpetaSeleccionada)?.color).bg">
+                                    <span class="material-symbols-outlined text-2xl" :class="obtenerClasesColorCarpeta(obtenerSubcarpetaObjeto(categoriaSeleccionada, subcarpetaSeleccionada)?.color).text">folder</span>
+                                </div>
+                                <div class="truncate">
+                                    <p class="text-[9px] font-black uppercase tracking-widest text-slate-400">Carpeta Activa</p>
+                                    <h2 class="text-base font-black text-white truncate tracking-wide" x-text="subcarpetaSeleccionada"></h2>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="grid gap-3">
+                            <template x-if="docsEnSubcarpeta.length === 0">
+                                <div class="text-center p-10 text-slate-600 flex flex-col items-center card-doc">
+                                    <span class="material-symbols-outlined text-6xl mb-4 opacity-40">folder_open</span>
+                                    <p class="font-bold text-xs">Carpeta vacía.</p>
+                                </div>
+                            </template>
+
+                            <template x-for="doc in docsEnSubcarpeta" :key="doc.id">
+                                <div class="card-doc p-3.5 flex items-center justify-between active:scale-[0.99] transition-transform overflow-hidden relative" 
+                                     :class="{'expiry-warning': esCaducado(doc.fecha), 'nomina-style': doc.categoria === 'NÓMINAS'}">
+                                    
+                                    <div class="flex items-center gap-3 flex-grow min-w-0 pr-2 cursor-pointer" @click="abrirVisor(doc)">
+                                        <div class="w-12 h-12 rounded-xl overflow-hidden bg-slate-800 flex items-center justify-center border border-white/10 flex-shrink-0 relative">
+                                            <template x-if="obtenerTipoArchivo(doc) === 'IMG' && doc.dataBase64">
+                                                <img :src="doc.dataBase64" class="thumb-img opacity-80">
+                                            </template>
+                                            <template x-if="obtenerTipoArchivo(doc) !== 'IMG' || !doc.dataBase64">
+                                                <span class="material-symbols-outlined text-2xl" :class="obtenerColorIconoArchivo(doc)" x-text="obtenerIconoArchivo(doc)"></span>
+                                            </template>
+                                            <div class="absolute bottom-0 left-0 right-0 bg-black/60 text-center py-0.5 backdrop-blur-sm">
+                                                <span class="text-[7px] font-black text-white uppercase tracking-widest" x-text="obtenerEtiquetaExt(doc)"></span>
+                                            </div>
+                                        </div>
+
+                                        <div class="min-w-0 flex-grow">
+                                            <h3 class="font-black text-white text-xs truncate mb-0.5" x-text="doc.nombre"></h3>
+                                            <div class="flex items-center gap-1.5 flex-wrap">
+                                                <span class="text-[8px] font-black px-1.5 py-0.5 rounded uppercase" 
+                                                      :class="[obtenerClasesColorCarpeta(obtenerSubcarpetaObjeto(categoriaSeleccionada, subcarpetaSeleccionada)?.color).bg, obtenerClasesColorCarpeta(obtenerSubcarpetaObjeto(categoriaSeleccionada, subcarpetaSeleccionada)?.color).text]" 
+                                                      x-text="doc.subcarpeta"></span>
+                                                <template x-if="doc.textoOCR">
+                                                    <span class="text-[8px] font-black bg-emerald-500/20 text-emerald-300 px-1.5 py-0.5 rounded uppercase">OCR</span>
+                                                </template>
+                                                <template x-if="doc.soloLocal">
+                                                    <span class="text-[8px] font-black bg-amber-500/20 text-amber-300 px-1.5 py-0.5 rounded uppercase">LOCAL</span>
+                                                </template>
+                                                <span class="text-slate-600 text-[10px]">•</span>
+                                                <p class="text-[9px] font-bold truncate" :class="esCaducado(doc.fecha) ? 'text-red-400' : 'text-slate-400'" x-text="doc.fecha ? formatDate(doc.fecha) : 'Sin caducidad'"></p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="flex items-center gap-1 flex-shrink-0 bg-slate-900/60 p-1 rounded-xl border border-white/5">
+                                        <button @click.stop="abrirModalMover(doc)" title="Mover" class="text-slate-400 p-1 hover:text-purple-400">
+                                            <span class="material-symbols-outlined text-lg">drive_file_move</span>
+                                        </button>
+                                        <button @click.stop="abrirModalRenovar(doc)" title="Renovar" class="text-slate-400 p-1 hover:text-blue-400">
+                                            <span class="material-symbols-outlined text-lg">edit_calendar</span>
+                                        </button>
+                                        <button @click.stop="pedirBorrarDoc(doc)" title="Borrar" class="text-slate-500 p-1 hover:text-red-500">
+                                            <span class="material-symbols-outlined text-lg">delete</span>
+                                        </button>
+                                    </div>
+
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </template>
+            </main>
+        </div>
+
+        <!-- MODAL DE CONFIRMACIÓN PROPIO (SIN CONFIRM NATIVO DEL NAVEGADOR) -->
+        <div x-show="confirmModal.visible" class="fixed inset-0 z-[350] bg-black/80 flex items-center justify-center p-4 backdrop-blur-sm" x-transition x-cloak>
+            <div class="card-doc p-6 w-full max-w-xs space-y-4 shadow-2xl border-red-500/30 text-center">
+                <span class="material-symbols-outlined text-4xl text-red-400">delete_forever</span>
+                <h3 class="text-sm font-black text-white uppercase tracking-wider" x-text="confirmModal.titulo"></h3>
+                <p class="text-xs text-slate-400" x-text="confirmModal.mensaje"></p>
+                <div class="grid grid-cols-2 gap-3 pt-2">
+                    <button @click="confirmModal.visible = false" class="py-2.5 bg-slate-700 rounded-xl font-black text-white uppercase text-[11px]">Cancelar</button>
+                    <button @click="ejecutarConfirmacion()" class="py-2.5 bg-red-600 rounded-xl font-black text-white uppercase text-[11px]">Confirmar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SELLO OFICIAL MINIMALISTA MEDBASHA -->
+    <footer class="flex items-center justify-center gap-1.5 py-4 opacity-35 hover:opacity-80 transition-opacity select-none">
+        <svg class="w-3.5 h-3.5 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <polygon points="12 2 21 7 21 17 12 22 3 17 3 7 12 2"></polygon>
+            <text x="12" y="14.5" text-anchor="middle" font-size="7.5" font-weight="bold" fill="currentColor" stroke="none" font-family="system-ui, sans-serif">MB</text>
+        </svg>
+        <span class="text-[10px] font-mono tracking-widest text-slate-400 lowercase">medbasha</span>
+    </footer>
+
+    <script>
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.worker.min.js';
+
+        const cryptoVault = {
+            async deriveKey(password, salt) {
+                const enc = new TextEncoder();
+                const keyMaterial = await window.crypto.subtle.importKey(
+                    "raw", enc.encode(password), { name: "PBKDF2" }, false, ["deriveKey"]
+                );
+                return window.crypto.subtle.deriveKey(
+                    { name: "PBKDF2", salt: salt, iterations: 120000, hash: "SHA-256" },
+                    keyMaterial,
+                    { name: "AES-GCM", length: 256 },
+                    false,
+                    ["encrypt", "decrypt"]
+                );
+            },
+            async encryptObject(obj, password) {
+                const enc = new TextEncoder();
+                const salt = window.crypto.getRandomValues(new Uint8Array(16));
+                const iv = window.crypto.getRandomValues(new Uint8Array(12));
+                const key = await this.deriveKey(password, salt);
+                const cipherBuffer = await window.crypto.subtle.encrypt(
+                    { name: "AES-GCM", iv: iv },
+                    key,
+                    enc.encode(JSON.stringify(obj))
+                );
+                const toB64 = (arr) => btoa(String.fromCharCode(...new Uint8Array(arr)));
+                return {
+                    salt: toB64(salt),
+                    iv: toB64(iv),
+                    ciphertext: toB64(cipherBuffer)
+                };
+            },
+            async decryptObject(payload, password) {
+                const fromB64 = (str) => Uint8Array.from(atob(str), c => c.charCodeAt(0));
+                const salt = fromB64(payload.salt);
+                const iv = fromB64(payload.iv);
+                const ciphertext = fromB64(payload.ciphertext);
+                const key = await this.deriveKey(password, salt);
+                const plainBuffer = await window.crypto.subtle.decrypt(
+                    { name: "AES-GCM", iv: iv },
+                    key,
+                    ciphertext
+                );
+                const dec = new TextDecoder();
+                return JSON.parse(dec.decode(plainBuffer));
+            }
+        };
+
+        const idbEngine = {
+            dbName: 'DocSafeLocalDB',
+            version: 3,
+            db: null,
+            async init() {
+                if (navigator.storage && navigator.storage.persist) {
+                    await navigator.storage.persist();
+                }
+                return new Promise((resolve, reject) => {
+                    const req = indexedDB.open(this.dbName, this.version);
+                    req.onupgradeneeded = (e) => {
+                        const db = e.target.result;
+                        if (!db.objectStoreNames.contains('docsCache')) db.createObjectStore('docsCache', { keyPath: 'id' });
+                        if (!db.objectStoreNames.contains('localHeavyDocs')) db.createObjectStore('localHeavyDocs', { keyPath: 'id' });
+                        if (!db.objectStoreNames.contains('foldersCache')) db.createObjectStore('foldersCache', { keyPath: 'id' });
+                        if (!db.objectStoreNames.contains('appMeta')) db.createObjectStore('appMeta', { keyPath: 'key' });
+                    };
+                    req.onsuccess = (e) => { this.db = e.target.result; resolve(this.db); };
+                    req.onerror = (e) => reject(e);
+                });
+            },
+            async guardarDoc(doc) {
+                if (!this.db) await this.init();
+                const tx = this.db.transaction('docsCache', 'readwrite');
+                tx.objectStore('docsCache').put(doc);
+            },
+            async obtenerDocs() {
+                if (!this.db) await this.init();
+                return new Promise((resolve) => {
+                    const tx = this.db.transaction('docsCache', 'readonly');
+                    const req = tx.objectStore('docsCache').getAll();
+                    req.onsuccess = () => resolve(req.result || []);
+                });
+            },
+            async guardarLocalHeavy(doc) {
+                if (!this.db) await this.init();
+                return new Promise((resolve) => {
+                    const tx = this.db.transaction('localHeavyDocs', 'readwrite');
+                    tx.objectStore('localHeavyDocs').put(doc);
+                    tx.oncomplete = () => resolve(true);
+                });
+            },
+            async obtenerLocalHeavy() {
+                if (!this.db) await this.init();
+                return new Promise((resolve) => {
+                    const tx = this.db.transaction('localHeavyDocs', 'readonly');
+                    const req = tx.objectStore('localHeavyDocs').getAll();
+                    req.onsuccess = () => resolve(req.result || []);
+                });
+            },
+            async borrarLocalHeavy(id) {
+                if (!this.db) await this.init();
+                return new Promise((resolve) => {
+                    const tx = this.db.transaction('localHeavyDocs', 'readwrite');
+                    tx.objectStore('localHeavyDocs').delete(id);
+                    tx.oncomplete = () => resolve(true);
+                });
+            },
+            async setMeta(key, value) {
+                if (!this.db) await this.init();
+                return new Promise((resolve) => {
+                    const tx = this.db.transaction('appMeta', 'readwrite');
+                    tx.objectStore('appMeta').put({ key, value });
+                    tx.oncomplete = () => resolve(true);
+                });
+            },
+            async getMeta(key) {
+                if (!this.db) await this.init();
+                return new Promise((resolve) => {
+                    const tx = this.db.transaction('appMeta', 'readonly');
+                    const req = tx.objectStore('appMeta').get(key);
+                    req.onsuccess = () => resolve(req.result ? req.result.value : null);
+                    req.onerror = () => resolve(null);
+                });
+            }
+        };
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyC7b6_T0ze2HgXiYHfvUeL12JSXE7ZKogc",
+            authDomain: "misturnos-fe3ea.firebaseapp.com",
+            databaseURL: "https://misturnos-fe3ea-default-rtdb.europe-west1.firebasedatabase.app",
+            projectId: "misturnos-fe3ea",
+            storageBucket: "misturnos-fe3ea.firebasestorage.app",
+            messagingSenderId: "1029095925443",
+            appId: "1:1029095925443:web:873240d85ac5160f392476"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+        const auth = firebase.auth();
+
+        function docApp() {
+            return {
+                usuarioLogueado: false, loginData: { email: '', pass: '' }, errorLogin: '',
+                showEditor: false, loading: false, statusMsg: '', modalAjustes: false,
+                modalTutorial: false,
+                modalCompartidoRapido: false,
+                convertirImagenAPDF: false,
+                desplegarSubcarpetas: true,
+                archivoPendiente: null,
+                verPanelOCR: false,
+                capturandoEnVault: false,
+                ultimaFirmaAlerta: '',
+
+                pinchStartDist: 0,
+                pinchStartZoom: 100,
+                pellizcando: false,
+
+                toastApp: { visible: false, texto: '' },
+                confirmModal: { visible: false, titulo: '', mensaje: '', accion: null },
+
+                bloqueoPinActivo: false,
+                bloqueoDesbloqueado: false,
+                pinGuardado: '1234',
+                pinIngresado: '',
+                pinNuevoAjuste: '',
+                errorPin: '',
+
+                modalCajaFuerte: false,
+                vaultConfigurado: false,
+                vaultDesbloqueado: false,
+                vaultMasterInput: '',
+                vaultMasterConfirm: '',
+                vaultMasterKeyMem: '',
+                vaultError: '',
+                vaultTab: 'detalle',
+                vaultDatos: { claves: [], imagenes: [] },
+                mostrarFormDetalle: false,
+                nuevaClave: { categoria: 'BANCA', usuario: '', password: '', nota: '' },
+                tituloImagenVault: '',
+                busquedaVaultImg: '',
+                vaultToast: '',
+                
+                categorias:[
+                    { id: 'TRABAJO', nombre: 'TRABAJO', icono: 'directions_bus', color: 'text-blue-400', bg: 'bg-blue-500/10' },
+                    { id: 'NÓMINAS', nombre: 'NÓMINAS', icono: 'payments', color: 'text-emerald-400', bg: 'bg-emerald-500/10' },
+                    { id: 'SALUD', nombre: 'SALUD', icono: 'medical_services', color: 'text-rose-400', bg: 'bg-rose-500/10' },
+                    { id: 'PERSONALES', nombre: 'PERSONALES', icono: 'person', color: 'text-cyan-400', bg: 'bg-cyan-500/10' },
+                    { id: 'OTROS', nombre: 'OTROS', icono: 'folder', color: 'text-purple-400', bg: 'bg-purple-500/10' }
+                ],
+
+                coloresDisponibles: [
+                    { id: 'blue', bg: 'bg-blue-900/40', border: 'border-blue-500/30', bgLight: 'bg-blue-500/10', text: 'text-blue-300' },
+                    { id: 'emerald', bg: 'bg-emerald-900/40', border: 'border-emerald-500/30', bgLight: 'bg-emerald-500/10', text: 'text-emerald-300' },
+                    { id: 'purple', bg: 'bg-purple-900/40', border: 'border-purple-500/30', bgLight: 'bg-purple-500/10', text: 'text-purple-300' },
+                    { id: 'cyan', bg: 'bg-cyan-900/40', border: 'border-cyan-500/30', bgLight: 'bg-cyan-500/10', text: 'text-cyan-300' },
+                    { id: 'slate', bg: 'bg-slate-800', border: 'border-slate-600', bgLight: 'bg-slate-700/50', text: 'text-slate-300' },
+                    { id: 'rose', bg: 'bg-rose-900/30', border: 'border-rose-500/30', bgLight: 'bg-rose-500/10', text: 'text-rose-300' }
+                ],
+                
+                categoriaSeleccionada: null,
+                subcarpetaSeleccionada: null,
+                subcarpetas: [], 
+                modalNuevaCarpeta: false,
+                nombreNuevaCarpeta: '',
+                colorNuevaCarpeta: 'blue',
+
+                modalCambiarColor: false,
+                carpetaColorTarget: null,
+                longPressTimer: null,
+
+                busquedaQuery: '',
+                modoSoloCaducados: false,
+
+                modalMover: false,
+                nuevaCatMover: 'TRABAJO',
+                nuevaSubMover: '',
+
+                docs: [],
+                localDocs: [],
+                nuevo: { nombre: '', categoria: 'TRABAJO', subcarpeta: '', fecha: '', esPDF: false },
+                docViewer: false, docActual: null,
+                contenidoTextoVisor: '',
+                cargandoPDF: false, zoomWidth: 100,
+                hayCaducadosAlerta: false,
+
+                modalRenovar: false, docEditando: null, nuevaFechaEdicion: '',
+
+                get todosLosDocs() {
+                    const mapa = new Map();
+                    this.docs.forEach(d => mapa.set(d.id, d));
+                    this.localDocs.forEach(d => mapa.set(d.id, d));
+                    return Array.from(mapa.values());
+                },
+
+                get imagenesVaultFiltradas() {
+                    const lista = this.vaultDatos.imagenes || [];
+                    if (!this.busquedaVaultImg.trim()) return lista;
+                    const q = this.busquedaVaultImg.toLowerCase();
+                    return lista.filter(i => 
+                        (i.titulo && i.titulo.toLowerCase().includes(q)) ||
+                        (i.textoOCR && i.textoOCR.toLowerCase().includes(q))
+                    );
+                },
+
+                notificarApp(texto) {
+                    this.toastApp.texto = texto;
+                    this.toastApp.visible = true;
+                    setTimeout(() => { this.toastApp.visible = false; }, 3400);
+                },
+
+                pedirConfirmacion(titulo, mensaje, accion) {
+                    this.confirmModal = { visible: true, titulo, mensaje, accion };
+                },
+
+                async ejecutarConfirmacion() {
+                    this.confirmModal.visible = false;
+                    if (typeof this.confirmModal.accion === 'function') {
+                        await this.confirmModal.accion();
+                    }
+                },
+
+                async init() {
+                    await idbEngine.init();
+                    await this.comprobarArchivosCompartidos();
+
+                    if ('launchQueue' in window) {
+                        window.launchQueue.setConsumer(async (launchParams) => {
+                            if (!launchParams.files || launchParams.files.length === 0) return;
+                            try {
+                                const fileHandle = launchParams.files[0];
+                                const file = await fileHandle.getFile();
+                                this.prepararArchivoRecibidoExterno(file);
+                            } catch (e) {
+                                console.error('Error abriendo archivo directo:', e);
+                            }
+                        });
+                    }
+
+                    let pinAct = await idbEngine.getMeta('docsafe_pin_active');
+                    if (pinAct === null && localStorage.getItem('docsafe_pin_active') !== null) {
+                        pinAct = localStorage.getItem('docsafe_pin_active') === 'true';
+                        await idbEngine.setMeta('docsafe_pin_active', pinAct);
+                    }
+                    this.bloqueoPinActivo = Boolean(pinAct);
+
+                    let pinCod = await idbEngine.getMeta('docsafe_pin_code');
+                    if (!pinCod && localStorage.getItem('docsafe_pin_code')) {
+                        pinCod = localStorage.getItem('docsafe_pin_code');
+                        await idbEngine.setMeta('docsafe_pin_code', pinCod);
+                    }
+                    this.pinGuardado = pinCod || '1234';
+
+                    const tutVisto = await idbEngine.getMeta('docsafe_tutorial_v454');
+                    if (!tutVisto && !this.archivoPendiente) {
+                        this.modalTutorial = true;
+                    }
+
+                    document.addEventListener('visibilitychange', () => {
+                        if (document.hidden && this.modalCajaFuerte && !this.capturandoEnVault) {
+                            this.cerrarCajaFuerte();
+                        }
+                    });
+
+                    auth.onAuthStateChanged(async (user) => {
+                        if (user) {
+                            this.usuarioLogueado = true;
+                            if (this.bloqueoPinActivo) {
+                                this.pedirHuellaDactilar();
+                            } else {
+                                this.bloqueoDesbloqueado = true;
+                            }
+                            const docsLocales = await idbEngine.obtenerDocs();
+                            if (docsLocales.length > 0) this.docs = docsLocales;
+                            this.localDocs = await idbEngine.obtenerLocalHeavy();
+
+                            this.cargarDatos();
+                            this.cargarSubcarpetas();
+                            await this.comprobarArchivosCompartidos();
+                        } else {
+                            this.usuarioLogueado = false;
+                        }
+                    });
+                },
+
+                async cerrarTutorial() {
+                    this.modalTutorial = false;
+                    await idbEngine.setMeta('docsafe_tutorial_v454', true);
+                },
+
+                descargarIconosPNG() {
+                    const tamanos = [192, 512];
+                    const img = new Image();
+                    img.src = './icon.svg';
+                    img.onload = () => {
+                        tamanos.forEach((size, idx) => {
+                            setTimeout(() => {
+                                const canvas = document.createElement('canvas');
+                                canvas.width = size;
+                                canvas.height = size;
+                                const ctx = canvas.getContext('2d');
+                                ctx.drawImage(img, 0, 0, size, size);
+                                const a = document.createElement('a');
+                                a.href = canvas.toDataURL('image/png');
+                                a.download = `icon-${size}.png`;
+                                document.body.appendChild(a);
+                                a.click();
+                                a.remove();
+                            }, idx * 400);
+                        });
+                        this.notificarApp('✅ Descargados icon-192.png e icon-512.png');
+                    };
+                },
+
+                async ejecutarOCRImagen(imagenDataUrl) {
+                    if (typeof Tesseract === 'undefined') return '';
+                    try {
+                        const result = await Tesseract.recognize(imagenDataUrl, 'spa+eng', {
+                            logger: (m) => {
+                                if (m.status === 'recognizing text') {
+                                    const pct = Math.round((m.progress || 0) * 100);
+                                    this.statusMsg = `Leyendo texto ES/EN (OCR): ${pct}%`;
+                                }
+                            }
+                        });
+                        return (result?.data?.text || '').trim();
+                    } catch (e) {
+                        console.warn('OCR ES/EN no disponible en este intento:', e);
+                        return '';
+                    }
+                },
+
+                obtenerTipoArchivo(doc) {
+                    if (!doc) return 'EXTERNO';
+                    const mime = (doc.mimeType || '').toLowerCase();
+                    const ext = (doc.fileExt || '').toLowerCase();
+                    const data = (doc.dataBase64 || '').slice(0, 60).toLowerCase();
+
+                    if (doc.esPDF || mime.includes('pdf') || ext === 'pdf' || data.startsWith('data:application/pdf')) return 'PDF';
+                    if (mime.startsWith('image/') || ['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic'].includes(ext) || data.startsWith('data:image/')) return 'IMG';
+                    if (mime.startsWith('audio/') || ['mp3', 'm4a', 'ogg', 'wav', 'aac'].includes(ext) || data.startsWith('data:audio/')) return 'AUDIO';
+                    if (mime.startsWith('text/') || ['txt', 'csv', 'json', 'xml', 'md', 'log'].includes(ext) || data.startsWith('data:text/') || data.startsWith('data:application/json')) return 'TEXTO';
+                    return 'EXTERNO';
+                },
+
+                obtenerEtiquetaExt(doc) {
+                    if (doc.fileExt) return doc.fileExt.toUpperCase().slice(0, 4);
+                    return doc.esPDF ? 'PDF' : 'IMG';
+                },
+
+                obtenerIconoArchivo(doc) {
+                    const ext = (doc.fileExt || '').toLowerCase();
+                    if (doc.esPDF || ext === 'pdf') return 'picture_as_pdf';
+                    if (['doc', 'docx', 'odt', 'rtf'].includes(ext)) return 'description';
+                    if (['xls', 'xlsx', 'csv', 'ods'].includes(ext)) return 'table_chart';
+                    if (['ppt', 'pptx', 'odp'].includes(ext)) return 'slideshow';
+                    if (['zip', 'rar', '7z', 'tar'].includes(ext)) return 'folder_zip';
+                    if (['mp3', 'm4a', 'ogg', 'wav', 'aac'].includes(ext)) return 'audio_file';
+                    if (['txt', 'json', 'xml', 'md'].includes(ext)) return 'article';
+                    if (['epub'].includes(ext)) return 'menu_book';
+                    return 'insert_drive_file';
+                },
+
+                obtenerColorIconoArchivo(doc) {
+                    const ext = (doc.fileExt || '').toLowerCase();
+                    if (doc.esPDF || ext === 'pdf') return 'text-red-400';
+                    if (['doc', 'docx'].includes(ext)) return 'text-blue-400';
+                    if (['xls', 'xlsx', 'csv'].includes(ext)) return 'text-emerald-400';
+                    if (['ppt', 'pptx'].includes(ext)) return 'text-orange-400';
+                    if (['zip', 'rar'].includes(ext)) return 'text-amber-400';
+                    if (['mp3', 'm4a', 'ogg', 'wav'].includes(ext)) return 'text-purple-400';
+                    return 'text-slate-300';
+                },
+
+                formatearTamano(bytes) {
+                    if (!bytes) return '';
+                    if (bytes < 1024) return bytes + ' B';
+                    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+                    return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+                },
+
+                descargarOCompartirDoc(doc) {
+                    if (!doc || !doc.dataBase64) return;
+                    const ext = doc.fileExt || (doc.esPDF ? 'pdf' : 'jpg');
+                    const nombreArchivo = doc.fileName || `${doc.nombre}.${ext}`;
+                    const link = document.createElement('a');
+                    link.href = doc.dataBase64;
+                    link.download = nombreArchivo;
+                    document.body.appendChild(link);
+                    link.click();
+                    link.remove();
+                    this.notificarApp('📥 Abriendo / Descargando archivo...');
+                },
+
+                async abrirCajaFuerte() {
+                    this.modalAjustes = false;
+                    this.vaultError = '';
+                    this.vaultMasterInput = '';
+                    this.vaultMasterConfirm = '';
+                    this.vaultDesbloqueado = false;
+                    this.vaultMasterKeyMem = '';
+                    this.mostrarFormDetalle = false;
+                    this.capturandoEnVault = false;
+
+                    const payloadLocal = await idbEngine.getMeta('docsafe_vault_cipher');
+                    if (payloadLocal) {
+                        this.vaultConfigurado = true;
+                    } else {
+                        try {
+                            const uid = auth.currentUser?.uid;
+                            if (uid) {
+                                const docRef = await db.collection('docsafe_vault').doc(uid).get();
+                                if (docRef.exists && docRef.data().payload) {
+                                    await idbEngine.setMeta('docsafe_vault_cipher', docRef.data().payload);
+                                    this.vaultConfigurado = true;
+                                } else {
+                                    this.vaultConfigurado = false;
+                                }
+                            }
+                        } catch (e) {
+                            this.vaultConfigurado = false;
+                        }
+                    }
+                    this.modalCajaFuerte = true;
+                },
+
+                cerrarCajaFuerte() {
+                    this.modalCajaFuerte = false;
+                    this.vaultDesbloqueado = false;
+                    this.vaultMasterInput = '';
+                    this.vaultMasterConfirm = '';
+                    this.vaultMasterKeyMem = '';
+                    this.vaultDatos = { claves: [], imagenes: [] };
+                    this.mostrarFormDetalle = false;
+                    this.capturandoEnVault = false;
+                },
+
+                async procesarAccesoVault() {
+                    this.vaultError = '';
+                    if (!this.vaultMasterInput || this.vaultMasterInput.length < 4) {
+                        this.vaultError = 'Introduce una clave maestra de al menos 4 caracteres.';
+                        return;
+                    }
+
+                    if (!this.vaultConfigurado) {
+                        if (this.vaultMasterInput !== this.vaultMasterConfirm) {
+                            this.vaultError = 'Las contraseñas maestras no coinciden.';
+                            return;
+                        }
+                        this.vaultMasterKeyMem = this.vaultMasterInput;
+                        this.vaultDatos = { claves: [], imagenes: [] };
+                        await this.persistirVaultCifrado();
+                        this.vaultConfigurado = true;
+                        this.vaultDesbloqueado = true;
+                        this.vaultMasterInput = '';
+                        this.vaultMasterConfirm = '';
+                    } else {
+                        try {
+                            const payload = await idbEngine.getMeta('docsafe_vault_cipher');
+                            if (!payload || !payload.ciphertext) {
+                                this.vaultError = 'No se encontraron datos cifrados en este dispositivo.';
+                                return;
+                            }
+                            const datosDescifrados = await cryptoVault.decryptObject(payload, this.vaultMasterInput);
+                            datosDescifrados.claves = (datosDescifrados.claves || []).map(c => ({
+                                ...c,
+                                categoria: c.categoria || c.servicio || 'GENERAL',
+                                visible: false,
+                                desplegado: false
+                            }));
+                            datosDescifrados.imagenes = datosDescifrados.imagenes || [];
+                            this.vaultDatos = datosDescifrados;
+                            this.vaultMasterKeyMem = this.vaultMasterInput;
+                            this.vaultDesbloqueado = true;
+                            this.vaultMasterInput = '';
+                        } catch (e) {
+                            this.vaultError = 'Clave maestra incorrecta. Acceso denegado.';
+                        }
+                    }
+                },
+
+                async persistirVaultCifrado() {
+                    if (!this.vaultMasterKeyMem) return;
+                    const limpio = {
+                        claves: (this.vaultDatos.claves || []).map(({ visible, desplegado, ...rest }) => rest),
+                        imagenes: this.vaultDatos.imagenes || []
+                    };
+                    const payload = await cryptoVault.encryptObject(limpio, this.vaultMasterKeyMem);
+                    await idbEngine.setMeta('docsafe_vault_cipher', payload);
+
+                    try {
+                        const uid = auth.currentUser?.uid;
+                        if (uid && payload.ciphertext.length < 950000) {
+                            await db.collection('docsafe_vault').doc(uid).set({
+                                payload: payload,
+                                updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                            });
+                        }
+                    } catch (e) {
+                        console.warn('Guardado local en IndexedDB.');
+                    }
+                },
+
+                async guardarClaveVault() {
+                    if (!this.nuevaClave.usuario.trim() || !this.nuevaClave.password.trim()) {
+                        this.mostrarToastVault('⚠️ Introduce el nombre de usuario y la contraseña');
+                        return;
+                    }
+                    this.vaultDatos.claves.unshift({
+                        id: Date.now().toString(),
+                        categoria: this.nuevaClave.categoria || 'BANCA',
+                        usuario: this.nuevaClave.usuario.trim(),
+                        password: this.nuevaClave.password.trim(),
+                        nota: this.nuevaClave.nota.trim(),
+                        visible: false,
+                        desplegado: false
+                    });
+                    await this.persistirVaultCifrado();
+                    this.nuevaClave = { categoria: 'BANCA', usuario: '', password: '', nota: '' };
+                    this.mostrarFormDetalle = false;
+                    this.mostrarToastVault('✅ Registro cifrado y guardado');
+                },
+
+                async subirImagenVaultConOCR(event) {
+                    const file = event.target.files[0];
+                    setTimeout(() => { this.capturandoEnVault = false; }, 500);
+                    if (!file) return;
+
+                    this.loading = true;
+                    this.statusMsg = "Optimizando imagen privada...";
+
+                    try {
+                        const imgBase64 = await this.comprimirImagen(file, 1080, 0.65);
+                        this.statusMsg = "Reconociendo texto ES/EN (OCR)...";
+                        const textoExtraido = await this.ejecutarOCRImagen(imgBase64);
+
+                        const hoyStr = new Date().toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' });
+                        const tituloFinal = this.tituloImagenVault.trim() || `Captura_${hoyStr}`;
+
+                        this.vaultDatos.imagenes.unshift({
+                            id: Date.now().toString(),
+                            titulo: tituloFinal,
+                            fecha: hoyStr,
+                            dataBase64: imgBase64,
+                            textoOCR: textoExtraido
+                        });
+
+                        await this.persistirVaultCifrado();
+                        this.tituloImagenVault = '';
+                        this.mostrarToastVault(textoExtraido ? '✅ Imagen cifrada y OCR ES/EN listo' : '✅ Imagen cifrada y guardada');
+                    } catch (e) {
+                        this.notificarApp('❌ Error al procesar la imagen en Caja Fuerte');
+                    } finally {
+                        this.loading = false;
+                        event.target.value = '';
+                    }
+                },
+
+                abrirVisorImagenVault(imgItem) {
+                    this.docActual = {
+                        nombre: imgItem.titulo,
+                        esPDF: false,
+                        fileExt: 'jpg',
+                        mimeType: 'image/jpeg',
+                        dataBase64: imgItem.dataBase64,
+                        textoOCR: imgItem.textoOCR || '',
+                        soloLocal: true
+                    };
+                    this.docViewer = true;
+                    this.zoomWidth = 100;
+                    this.pellizcando = false;
+                    this.verPanelOCR = Boolean(imgItem.textoOCR);
+                },
+
+                borrarImagenVault(id) {
+                    this.pedirConfirmacion(
+                        'Eliminar Imagen',
+                        '¿Eliminar esta imagen de la Caja Fuerte de forma permanente?',
+                        async () => {
+                            this.vaultDatos.imagenes = this.vaultDatos.imagenes.filter(i => i.id !== id);
+                            await this.persistirVaultCifrado();
+                            this.mostrarToastVault('🗑️ Imagen eliminada');
+                        }
+                    );
+                },
+
+                borrarItemVault(tipo, index) {
+                    this.pedirConfirmacion(
+                        'Eliminar Registro',
+                        '¿Eliminar este registro de la Caja Fuerte de forma permanente?',
+                        async () => {
+                            this.vaultDatos[tipo].splice(index, 1);
+                            await this.persistirVaultCifrado();
+                            this.mostrarToastVault('🗑️ Registro eliminado');
+                        }
+                    );
+                },
+
+                copiarAlPortapapeles(texto, mensaje) {
+                    if (!texto) return;
+                    navigator.clipboard.writeText(texto).then(() => {
+                        this.notificarApp('📋 ' + mensaje);
+                    });
+                },
+
+                mostrarToastVault(msg) {
+                    this.vaultToast = msg;
+                    setTimeout(() => { this.vaultToast = ''; }, 2500);
+                },
+
+                async pedirHuellaDactilar() {
+                    if (window.PublicKeyCredential && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) {
+                        try {
+                            const isAvailable = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+                            if (isAvailable) {
+                                this.bloqueoDesbloqueado = true;
+                                return;
+                            }
+                        } catch(e) {}
+                    }
+                },
+
+                agregarDigitoPin(n) {
+                    if (this.pinIngresado.length < 4) {
+                        this.pinIngresado += n;
+                        if (this.pinIngresado.length === 4) {
+                            if (this.pinIngresado === this.pinGuardado) {
+                                this.bloqueoDesbloqueado = true;
+                                this.pinIngresado = '';
+                                this.errorPin = '';
+                            } else {
+                                this.errorPin = 'PIN incorrecto';
+                                this.pinIngresado = '';
+                            }
+                        }
+                    }
+                },
+
+                borrarDigitoPin() { this.pinIngresado = this.pinIngresado.slice(0, -1); },
+
+                async guardarAjusteBloqueo() {
+                    await idbEngine.setMeta('docsafe_pin_active', this.bloqueoPinActivo);
+                    if (!this.bloqueoPinActivo) this.bloqueoDesbloqueado = true;
+                },
+
+                async guardarNuevoPin() {
+                    if (this.pinNuevoAjuste.length === 4) {
+                        this.pinGuardado = this.pinNuevoAjuste;
+                        await idbEngine.setMeta('docsafe_pin_code', this.pinNuevoAjuste);
+                        this.notificarApp('✅ Nuevo PIN guardado correctamente');
+                        this.pinNuevoAjuste = '';
+                    } else {
+                        this.notificarApp('⚠️ El PIN debe tener 4 números');
+                    }
+                },
+
+                onPinchStart(e) {
+                    if (e.touches && e.touches.length === 2) {
+                        const dx = e.touches[0].clientX - e.touches[1].clientX;
+                        const dy = e.touches[0].clientY - e.touches[1].clientY;
+                        this.pinchStartDist = Math.hypot(dx, dy);
+                        this.pinchStartZoom = this.zoomWidth;
+                        this.pellizcando = true;
+                    }
+                },
+
+                onPinchMove(e) {
+                    if (e.touches && e.touches.length === 2 && this.pinchStartDist > 0) {
+                        e.preventDefault();
+                        this.pellizcando = true;
+                        const dx = e.touches[0].clientX - e.touches[1].clientX;
+                        const dy = e.touches[0].clientY - e.touches[1].clientY;
+                        const currentDist = Math.hypot(dx, dy);
+                        const rawRatio = currentDist / this.pinchStartDist;
+
+                        if (Math.abs(rawRatio - 1) < 0.04) return;
+
+                        const dampedRatio = 1 + (rawRatio - 1) * 0.55;
+                        const nuevoZoom = Math.round(this.pinchStartZoom * dampedRatio);
+                        this.zoomWidth = Math.max(50, Math.min(300, nuevoZoom));
+                    }
+                },
+
+                onPinchEnd() {
+                    this.pinchStartDist = 0;
+                    this.pellizcando = false;
+                },
+
+                iniciarLongPress(sub) {
+                    this.longPressTimer = setTimeout(() => {
+                        this.carpetaColorTarget = sub;
+                        this.modalCambiarColor = true;
+                    }, 800);
+                },
+
+                cancelarLongPress() {
+                    if (this.longPressTimer) clearTimeout(this.longPressTimer);
+                },
+
+                async aplicarNuevoColorCarpeta(colorId) {
+                    if (!this.carpetaColorTarget) return;
+                    try {
+                        await db.collection("docsafe_folders").doc(this.carpetaColorTarget.id).update({ color: colorId });
+                        this.modalCambiarColor = false;
+                        this.carpetaColorTarget = null;
+                    } catch(e) { this.notificarApp('❌ Error al cambiar color'); }
+                },
+
+                esMesActual(nombreCarpeta) {
+                    const meses = ["ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"];
+                    const hoy = new Date();
+                    const mesNombre = meses[hoy.getMonth()];
+                    const anoNombre = hoy.getFullYear().toString();
+                    return nombreCarpeta.toUpperCase().includes(mesNombre) && nombreCarpeta.includes(anoNombre);
+                },
+
+                seleccionarCategoria(catId) {
+                    this.categoriaSeleccionada = catId;
+                    this.subcarpetaSeleccionada = null;
+                    this.desplegarSubcarpetas = true;
+
+                    const hoySub = this.subcarpetas.find(s => s.categoria === catId && this.esMesActual(s.nombre));
+                    if (hoySub) {
+                        this.subcarpetaSeleccionada = hoySub.nombre;
+                    }
+                },
+
+                toggleEditor() {
+                    this.showEditor = !this.showEditor;
+                    if (this.showEditor) {
+                        if (this.categoriaSeleccionada && this.categoriaSeleccionada !== 'TODOS') {
+                            this.nuevo.categoria = this.categoriaSeleccionada;
+                        }
+                        if (this.subcarpetaSeleccionada) {
+                            this.nuevo.subcarpeta = this.subcarpetaSeleccionada;
+                        } else {
+                            this.nuevo.subcarpeta = '';
+                        }
+                        this.actualizarNombreSugerido();
+                    }
+                },
+
+                actualizarNombreSugerido() {
+                    if (this.nuevo.nombre && !this.nuevo.nombre.startsWith("DOC_") && !this.nuevo.nombre.includes("TRABAJO_") && !this.nuevo.nombre.includes("NOMINA_") && !this.nuevo.nombre.includes("NÓMINAS_") && !this.nuevo.nombre.includes("SALUD_") && !this.nuevo.nombre.includes("PERSONALES_") && !this.nuevo.nombre.includes("OTROS_")) return;
+                    const hoyStr = new Date().toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' }).replace(/\//g, '-');
+                    this.nuevo.nombre = `${this.nuevo.categoria}_${hoyStr}`;
+                },
+
+                iniciarSesion() {
+                    if(!this.loginData.email || !this.loginData.pass) { this.errorLogin = "Rellena los datos"; return; }
+                    this.errorLogin = "Comprobando...";
+                    auth.signInWithEmailAndPassword(this.loginData.email, this.loginData.pass)
+                        .then(() => { this.errorLogin = ""; this.loginData.pass = ""; })
+                        .catch(() => { this.errorLogin = "Credenciales incorrectas"; });
+                },
+
+                cerrarSesion() { 
+                    this.cerrarCajaFuerte();
+                    auth.signOut(); 
+                    this.docs = []; 
+                    this.modalAjustes = false; 
+                },
+
+                cargarDatos() {
+                    db.collection("docsafe_b64").orderBy("createdAt", "desc").onSnapshot(snap => {
+                        this.docs = snap.docs.map(d => {
+                            let data = d.data();
+                            if (data.categoria === 'BUS') data.categoria = 'TRABAJO';
+                            const item = { id: d.id, ...data };
+                            idbEngine.guardarDoc(item);
+                            return item;
+                        });
+                        this.verificarCaducidadesYNotificar();
+                    }, err => { console.error("Error BD:", err); });
+                },
+
+                cargarSubcarpetas() {
+                    db.collection("docsafe_folders").onSnapshot(snap => {
+                        this.subcarpetas = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                    });
+                },
+
+                async exportarCopiaSeguridad() {
+                    const vaultCipher = await idbEngine.getMeta('docsafe_vault_cipher');
+                    const backupPayload = {
+                        app: 'DocSafe v4.5.4',
+                        exportedAt: new Date().toISOString(),
+                        documentosNube: this.docs,
+                        documentosLocales: this.localDocs,
+                        cajaFuerteCifrada: vaultCipher || null
+                    };
+                    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(backupPayload, null, 2));
+                    const downloadAnchor = document.createElement('a');
+                    downloadAnchor.setAttribute("href", dataStr);
+                    downloadAnchor.setAttribute("download", `DocSafe_Backup_${new Date().toISOString().slice(0,10)}.json`);
+                    document.body.appendChild(downloadAnchor);
+                    downloadAnchor.click();
+                    downloadAnchor.remove();
+                },
+
+                prepararArchivoRecibidoExterno(file) {
+                    const nombreOriginal = file.name || 'Archivo_Recibido';
+                    this.archivoPendiente = { file, nombreVisible: nombreOriginal };
+                    this.nuevo.nombre = nombreOriginal.replace(/\.[^/.]+$/, "") || 'Documento_Compartido';
+                    if (this.categoriaSeleccionada && this.categoriaSeleccionada !== 'TODOS') {
+                        this.nuevo.categoria = this.categoriaSeleccionada;
+                    }
+                    if (this.subcarpetaSeleccionada) {
+                        this.nuevo.subcarpeta = this.subcarpetaSeleccionada;
+                    }
+                    this.modalCompartidoRapido = true;
+                },
+
+                async comprobarArchivosCompartidos() {
+                    if (!('caches' in window)) return;
+                    try {
+                        const cache = await caches.open('docsafe-share');
+                        const response = await cache.match('/shared-file');
+                        if (response) {
+                            const fileNameHeader = response.headers.get('X-File-Name');
+                            let nombreOriginal = fileNameHeader ? decodeURIComponent(fileNameHeader) : 'Archivo_Recibido';
+                            const blob = await response.blob();
+                            const file = new File([blob], nombreOriginal, { type: blob.type || 'application/octet-stream' });
+                            this.prepararArchivoRecibidoExterno(file);
+                            await cache.delete('/shared-file');
+                            if (window.location.search.includes('shared=1')) {
+                                window.history.replaceState({}, document.title, window.location.pathname);
+                            }
+                        }
+                    } catch (e) {
+                        console.error('Error leyendo archivo compartido:', e);
+                    }
+                },
+
+                cancelarCompartido() {
+                    this.archivoPendiente = null;
+                    this.nuevo.nombre = '';
+                    this.modalCompartidoRapido = false;
+                    this.showEditor = false;
+                },
+
+                async procesarArchivoPendiente() {
+                    if (!this.archivoPendiente) return;
+                    this.modalCompartidoRapido = false;
+                    await this.procesarArchivoMultiformato(this.archivoPendiente.file);
+                },
+
+                obtenerClasesColorCarpeta(colorId) {
+                    const c = this.coloresDisponibles.find(item => item.id === colorId);
+                    return c || this.coloresDisponibles[0];
+                },
+
+                obtenerSubcarpetaObjeto(catId, subNombre) {
+                    return this.subcarpetas.find(s => s.categoria === catId && s.nombre === subNombre);
+                },
+
+                get docsFiltradosBusqueda() {
+                    if (!this.busquedaQuery.trim()) return [];
+                    const q = this.busquedaQuery.toLowerCase();
+                    return this.todosLosDocs.filter(d => 
+                        (d.nombre && d.nombre.toLowerCase().includes(q)) || 
+                        (d.subcarpeta && d.subcarpeta.toLowerCase().includes(q)) ||
+                        (d.categoria && d.categoria.toLowerCase().includes(q)) ||
+                        (d.fileExt && d.fileExt.toLowerCase().includes(q)) ||
+                        (d.textoOCR && d.textoOCR.toLowerCase().includes(q))
+                    );
+                },
+
+                get docsCaducadosLista() {
+                    const hoy = new Date().setHours(0,0,0,0);
+                    return this.todosLosDocs.filter(d => {
+                        if (!d.fecha || d.categoria === 'NÓMINAS') return false;
+                        const fDoc = new Date(d.fecha).setHours(0,0,0,0);
+                        const diffDias = Math.ceil((fDoc - hoy) / (1000 * 60 * 60 * 24));
+                        return fDoc < hoy || (diffDias <= 30 && diffDias >= 0);
+                    });
+                },
+
+                get totalCaducados() { return this.docsCaducadosLista.length; },
+
+                async crearCarpeta() {
+                    if (!this.nombreNuevaCarpeta.trim()) return;
+                    try {
+                        await db.collection("docsafe_folders").add({
+                            categoria: this.categoriaSeleccionada,
+                            nombre: this.nombreNuevaCarpeta.trim().toUpperCase(),
+                            color: this.colorNuevaCarpeta || 'blue',
+                            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                        });
+                        this.nombreNuevaCarpeta = '';
+                        this.modalNuevaCarpeta = false;
+                        this.notificarApp('✅ Carpeta creada');
+                    } catch (e) { this.notificarApp('❌ Error al crear la carpeta'); }
+                },
+
+                pedirBorrarSubcarpeta(sub) {
+                    this.pedirConfirmacion(
+                        'Borrar Carpeta',
+                        `¿Borrar "${sub.nombre}"? Los documentos pasarán a estar sueltos.`,
+                        async () => {
+                            await db.collection("docsafe_folders").doc(sub.id).delete();
+                            this.notificarApp('🗑️ Carpeta eliminada');
+                        }
+                    );
+                },
+
+                abrirModalMover(doc) {
+                    this.docEditando = doc;
+                    this.nuevaCatMover = doc.categoria || 'TRABAJO';
+                    this.nuevaSubMover = doc.subcarpeta || '';
+                    this.modalMover = true;
+                },
+
+                async guardarMoverDocumento() {
+                    if (!this.docEditando) return;
+                    try {
+                        if (this.docEditando.soloLocal) {
+                            this.docEditando.categoria = this.nuevaCatMover;
+                            this.docEditando.subcarpeta = this.nuevaSubMover;
+                            await idbEngine.guardarLocalHeavy(this.docEditando);
+                            this.localDocs = await idbEngine.obtenerLocalHeavy();
+                        } else {
+                            await db.collection("docsafe_b64").doc(this.docEditando.id).update({
+                                categoria: this.nuevaCatMover,
+                                subcarpeta: this.nuevaSubMover
+                            });
+                        }
+                        this.modalMover = false;
+                        this.docEditando = null;
+                        this.notificarApp('✅ Documento movido');
+                    } catch (e) { this.notificarApp('❌ Error al mover el documento'); }
+                },
+
+                obtenerSubcarpetasDeCat(catId) {
+                    const mesesOrden = ["ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO", "AGOSTO", "SEPTIEMBRE", "OCTUBRE", "NOVIEMBRE", "DICIEMBRE"];
+                    
+                    let lista = this.subcarpetas.filter(s => s.categoria === catId);
+                    
+                    return lista.sort((a, b) => {
+                        const obtenerNumMes = (nombre) => {
+                            const partes = nombre.toUpperCase().split(' ');
+                            const pos = mesesOrden.indexOf(partes[0]);
+                            if (pos !== -1) {
+                                const ano = partes[1] ? parseInt(partes[1]) : 2026;
+                                return (ano * 100) + pos;
+                            }
+                            return null;
+                        };
+
+                        const mesA = obtenerNumMes(a.nombre);
+                        const mesB = obtenerNumMes(b.nombre);
+
+                        if (mesA !== null && mesB !== null) return mesA - mesB;
+                        if (mesA !== null && mesB === null) return -1;
+                        if (mesA === null && mesB !== null) return 1;
+                        
+                        return a.nombre.localeCompare(b.nombre);
+                    });
+                },
+
+                obtenerNombreCategoria(id) {
+                    if (id === 'TODOS') return 'TODOS LOS DOCUMENTOS';
+                    if (id === 'BUS') return 'TRABAJO';
+                    const c = this.categorias.find(item => item.id === id);
+                    return c ? c.nombre : id;
+                },
+
+                contarDocsCat(catId) { return this.todosLosDocs.filter(d => d.categoria === catId).length; },
+                contarDocsSubcarpeta(catId, subNombre) { return this.todosLosDocs.filter(d => d.categoria === catId && d.subcarpeta === subNombre).length; },
+
+                contarCaducadosCat(catId) {
+                    const hoy = new Date().setHours(0,0,0,0);
+                    return this.todosLosDocs.filter(d => d.categoria === catId && d.fecha && d.categoria !== 'NÓMINAS' && new Date(d.fecha) < hoy).length;
+                },
+
+                get docsSueltosCategoria() {
+                    if (!this.categoriaSeleccionada) return [];
+                    let lista = this.categoriaSeleccionada === 'TODOS' 
+                        ? this.todosLosDocs 
+                        : this.todosLosDocs.filter(d => d.categoria === this.categoriaSeleccionada && !d.subcarpeta);
+                    return lista.sort((a, b) => {
+                        const cadA = this.esCaducado(a.fecha), cadB = this.esCaducado(b.fecha);
+                        if(cadA && !cadB) return 1; if(!cadA && cadB) return -1; return 0;
+                    });
+                },
+
+                get docsEnSubcarpeta() {
+                    if (!this.categoriaSeleccionada || !this.subcarpetaSeleccionada) return [];
+                    let lista = this.todosLosDocs.filter(d => d.categoria === this.categoriaSeleccionada && d.subcarpeta === this.subcarpetaSeleccionada);
+                    return lista.sort((a, b) => {
+                        const cadA = this.esCaducado(a.fecha), cadB = this.esCaducado(b.fecha);
+                        if(cadA && !cadB) return 1; if(!cadA && cadB) return -1; return 0;
+                    });
+                },
+
+                verificarCaducidadesYNotificar() {
+                    let caducados = 0;
+                    const proximos = [];
+                    const hoy = new Date().setHours(0,0,0,0);
+
+                    this.todosLosDocs.forEach(doc => {
+                        if (doc.fecha && doc.categoria !== 'NÓMINAS') {
+                            const fDoc = new Date(doc.fecha).setHours(0,0,0,0);
+                            if (fDoc < hoy) {
+                                caducados++;
+                            } else {
+                                const diffDias = Math.ceil((fDoc - hoy) / (1000 * 60 * 60 * 24));
+                                if (diffDias <= 7 && diffDias >= 0) {
+                                    proximos.push(`${doc.id}:${diffDias}`);
+                                }
+                            }
+                        }
+                    });
+
+                    const firmaActual = `${caducados}|${proximos.join(',')}`;
+                    if (firmaActual === this.ultimaFirmaAlerta) return;
+                    this.ultimaFirmaAlerta = firmaActual;
+
+                    if (caducados > 0) {
+                        this.hayCaducadosAlerta = true;
+                        setTimeout(() => { this.hayCaducadosAlerta = false; }, 2000);
+                        this.lanzarNotificacionPush(`🚨 Alerta DocSafe`, `Tienes ${caducados} documento(s) caducado(s).`);
+                    }
+                },
+
+                activarNotificacionesManual() {
+                    if (!("Notification" in window)) {
+                        this.notificarApp('⚠️ Este dispositivo no soporta notificaciones del navegador');
+                        return;
+                    }
+                    if (Notification.permission === "granted") {
+                        this.lanzarNotificacionPush("🛡️ DocSafe Notificaciones", "Las alertas de vencimiento están activas.");
+                        this.notificarApp('✅ Notificaciones ya activadas');
+                        return;
+                    }
+                    Notification.requestPermission().then(permission => {
+                        if (permission === "granted") {
+                            this.ultimaFirmaAlerta = '';
+                            this.lanzarNotificacionPush("🛡️ DocSafe Notificaciones", "Las alertas de vencimiento están activas.");
+                            this.notificarApp('✅ Alertas de caducidad activadas');
+                        } else {
+                            this.notificarApp('ℹ️ Permiso de notificaciones no concedido');
+                        }
+                    });
+                },
+
+                lanzarNotificacionPush(titulo, cuerpo) {
+                    if ("Notification" in window && Notification.permission === "granted") {
+                        new Notification(titulo, {
+                            body: cuerpo,
+                            icon: "./icon.svg"
+                        });
+                    }
+                },
+
+                async procesarEscanerPDFDirecto(event) {
+                    const file = event.target.files[0];
+                    if (!file) return;
+                    await this.ejecutarSubidaConConversionPDF(file, true);
+                    event.target.value = '';
+                },
+
+                async procesarFotoColorDirecta(event) {
+                    const file = event.target.files[0];
+                    if (!file) return;
+                    await this.ejecutarSubidaImagenColor(file);
+                    event.target.value = '';
+                },
+
+                async procesarArchivoGenerico(event) {
+                    const file = event.target.files[0];
+                    if (!file) return;
+                    await this.procesarArchivoMultiformato(file);
+                    event.target.value = '';
+                },
+
+                async procesarArchivoMultiformato(file) {
+                    const ext = (file.name.split('.').pop() || '').toLowerCase();
+                    const esImagen = file.type.startsWith('image/') || ['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic'].includes(ext);
+
+                    if (esImagen) {
+                        if (this.convertirImagenAPDF) {
+                            await this.ejecutarSubidaConConversionPDF(file, false);
+                        } else {
+                            await this.ejecutarSubidaImagenColor(file);
+                        }
+                        return;
+                    }
+
+                    await this.ejecutarSubidaArchivoHibrido(file);
+                },
+
+                async ejecutarSubidaImagenColor(file) {
+                    if(!this.nuevo.nombre) this.actualizarNombreSugerido();
+                    this.loading = true;
+                    this.statusMsg = "Optimizando fotografía a todo color...";
+
+                    try {
+                        const base64Color = await this.comprimirImagen(file);
+                        const payloadDoc = {
+                            nombre: this.nuevo.nombre,
+                            categoria: this.nuevo.categoria,
+                            subcarpeta: this.nuevo.subcarpeta || '',
+                            fecha: this.nuevo.fecha,
+                            esPDF: false,
+                            fileExt: 'jpg',
+                            mimeType: 'image/jpeg',
+                            fileName: `${this.nuevo.nombre}.jpg`,
+                            tamanoTexto: this.formatearTamano(file.size),
+                            dataBase64: base64Color,
+                            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                        };
+
+                        this.statusMsg = "Guardando foto en la bóveda...";
+                        await db.collection("docsafe_b64").add(payloadDoc);
+
+                        this.resetearTrasSubida();
+                        this.notificarApp('✅ Fotografía a color guardada');
+                    } catch (e) {
+                        this.notificarApp('❌ Error al guardar la fotografía');
+                    } finally {
+                        this.loading = false;
+                    }
+                },
+
+                async ejecutarSubidaConConversionPDF(file, esEscaner) {
+                    if(!this.nuevo.nombre) this.actualizarNombreSugerido();
+                    this.loading = true;
+                    this.statusMsg = esEscaner ? "Escaneando y blanqueando documento..." : "Digitalizando imagen a PDF...";
+
+                    try {
+                        const scanResult = await this.aplicarFiltroEscanerOptimo(file);
+                        this.statusMsg = "Extrayendo texto ES/EN (OCR)...";
+                        const textoExtraidoOCR = await this.ejecutarOCRImagen(scanResult.dataUrl);
+
+                        this.statusMsg = "Generando PDF limpio...";
+                        const { jsPDF } = window.jspdf;
+                        const orientacion = scanResult.width > scanResult.height ? 'l' : 'p';
+                        const pdf = new jsPDF(orientacion, 'mm', 'a4');
+                        const pageW = pdf.internal.pageSize.getWidth();
+                        const pageH = pdf.internal.pageSize.getHeight();
+                        const margin = 6;
+                        const maxW = pageW - (margin * 2);
+                        const maxH = pageH - (margin * 2);
+                        const ratio = Math.min(maxW / scanResult.width, maxH / scanResult.height);
+                        const finalW = scanResult.width * ratio;
+                        const finalH = scanResult.height * ratio;
+                        const offsetX = (pageW - finalW) / 2;
+                        const offsetY = (pageH - finalH) / 2;
+
+                        pdf.addImage(scanResult.dataUrl, 'JPEG', offsetX, offsetY, finalW, finalH);
+                        const pdfBase64 = pdf.output('datauristring');
+
+                        this.statusMsg = "Guardando PDF en la bóveda...";
+                        await db.collection("docsafe_b64").add({
+                            nombre: this.nuevo.nombre,
+                            categoria: this.nuevo.categoria,
+                            subcarpeta: this.nuevo.subcarpeta || '',
+                            fecha: this.nuevo.fecha,
+                            esPDF: true,
+                            fileExt: 'pdf',
+                            mimeType: 'application/pdf',
+                            fileName: `${this.nuevo.nombre}.pdf`,
+                            tamanoTexto: this.formatearTamano(Math.round(pdfBase64.length * 0.75)),
+                            textoOCR: textoExtraidoOCR.slice(0, 15000),
+                            dataBase64: pdfBase64,
+                            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                        });
+
+                        this.resetearTrasSubida();
+                        this.notificarApp(textoExtraidoOCR ? '✅ PDF escaneado + OCR ES/EN listo' : '✅ Documento escaneado en PDF');
+                    } catch (e) {
+                        this.notificarApp('❌ No se pudo convertir la imagen a PDF');
+                    } finally {
+                        this.loading = false;
+                    }
+                },
+
+                async ejecutarSubidaArchivoHibrido(file) {
+                    if(!this.nuevo.nombre) this.actualizarNombreSugerido();
+                    if (file.size > 25 * 1024 * 1024) {
+                        this.notificarApp('⚠️ El archivo supera el máximo permitido de 25 MB');
+                        return;
+                    }
+
+                    this.loading = true;
+                    this.statusMsg = "Analizando archivo...";
+
+                    const ext = (file.name.split('.').pop() || '').toLowerCase() || 'bin';
+                    const esPDF = file.type === 'application/pdf' || ext === 'pdf';
+                    let base64Data = '';
+                    let guardarSoloLocal = false;
+
+                    try {
+                        if (esPDF && file.size > 740 * 1024) {
+                            try {
+                                this.statusMsg = "PDF pesado detectado. Auto-comprimiendo...";
+                                base64Data = await this.comprimirPDFPesado(file);
+                            } catch (compErr) {
+                                this.statusMsg = "PDF extenso: preparando guardado local seguro...";
+                                base64Data = await this.leerComoBase64(file);
+                                guardarSoloLocal = true;
+                            }
+                        } else {
+                            this.statusMsg = "Leyendo archivo...";
+                            base64Data = await this.leerComoBase64(file);
+                            if (base64Data.length > 980000) {
+                                guardarSoloLocal = true;
+                            }
+                        }
+
+                        const metadatosBase = {
+                            nombre: this.nuevo.nombre,
+                            categoria: this.nuevo.categoria,
+                            subcarpeta: this.nuevo.subcarpeta || '',
+                            fecha: this.nuevo.fecha,
+                            esPDF: esPDF,
+                            fileExt: ext,
+                            mimeType: file.type || 'application/octet-stream',
+                            fileName: file.name || `${this.nuevo.nombre}.${ext}`,
+                            tamanoTexto: this.formatearTamano(file.size),
+                            dataBase64: base64Data
+                        };
+
+                        if (guardarSoloLocal) {
+                            this.statusMsg = "Guardando archivo grande en memoria local...";
+                            const docLocal = {
+                                id: 'local_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                                ...metadatosBase,
+                                soloLocal: true,
+                                createdAtLocal: Date.now()
+                            };
+                            await idbEngine.guardarLocalHeavy(docLocal);
+                            this.localDocs = await idbEngine.obtenerLocalHeavy();
+                            this.resetearTrasSubida();
+                            this.notificarApp('✅ Guardado en dispositivo local (archivo grande)');
+                        } else {
+                            this.statusMsg = "Sincronizando con nube e IndexedDB...";
+                            await db.collection("docsafe_b64").add({
+                                ...metadatosBase,
+                                soloLocal: false,
+                                createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                            });
+                            this.resetearTrasSubida();
+                            this.notificarApp('✅ Archivo guardado en nube y local');
+                        }
+                    } catch (err) {
+                        this.notificarApp('❌ Error al procesar el archivo');
+                    } finally {
+                        this.loading = false;
+                    }
+                },
+
+                resetearTrasSubida() {
+                    this.nuevo = {
+                        nombre: '',
+                        categoria: this.categoriaSeleccionada && this.categoriaSeleccionada !== 'TODOS' ? this.categoriaSeleccionada : 'TRABAJO',
+                        subcarpeta: this.subcarpetaSeleccionada || '',
+                        fecha: '',
+                        esPDF: false
+                    };
+                    this.showEditor = false;
+                    this.modalCompartidoRapido = false;
+                    this.archivoPendiente = null;
+                },
+
+                aplicarFiltroEscanerOptimo(file) {
+                    return new Promise((resolve, reject) => {
+                        const reader = new FileReader(); 
+                        reader.readAsDataURL(file);
+                        reader.onload = (e) => {
+                            const img = new Image(); 
+                            img.src = e.target.result;
+                            img.onload = () => {
+                                const canvas = document.createElement('canvas');
+                                const MAX_DIM = 1600; 
+                                let w = img.width, h = img.height;
+
+                                if (w > MAX_DIM || h > MAX_DIM) {
+                                    if (w > h) {
+                                        h = Math.round(h * (MAX_DIM / w));
+                                        w = MAX_DIM;
+                                    } else {
+                                        w = Math.round(w * (MAX_DIM / h));
+                                        h = MAX_DIM;
+                                    }
+                                }
+
+                                canvas.width = w; 
+                                canvas.height = h;
+                                const ctx = canvas.getContext('2d');
+                                ctx.drawImage(img, 0, 0, w, h);
+
+                                try {
+                                    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                                    const d = imgData.data;
+                                    for (let i = 0; i < d.length; i += 4) {
+                                        const lum = (0.299 * d[i] + 0.587 * d[i+1] + 0.114 * d[i+2]);
+                                        let out;
+                                        if (lum > 165) {
+                                            out = Math.min(255, 235 + ((lum - 165) * 0.22));
+                                        } else if (lum < 105) {
+                                            out = Math.max(0, lum * 0.45);
+                                        } else {
+                                            out = ((lum - 105) / 60) * 190 + 45;
+                                        }
+                                        d[i] = d[i+1] = d[i+2] = out;
+                                    }
+                                    ctx.putImageData(imgData, 0, 0);
+                                    resolve({ dataUrl: canvas.toDataURL('image/jpeg', 0.72), width: w, height: h });
+                                } catch(err) {
+                                    resolve({ dataUrl: canvas.toDataURL('image/jpeg', 0.72), width: w, height: h });
+                                }
+                            };
+                            img.onerror = () => reject(new Error("Error leyendo imagen"));
+                        };
+                        reader.onerror = () => reject(new Error("Error leyendo archivo"));
+                    });
+                },
+
+                async comprimirPDFPesado(file) {
+                    const arrayBuffer = await file.arrayBuffer();
+                    const pdfDoc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+                    const totalPaginas = pdfDoc.numPages;
+
+                    const generarVersionComprimida = async (escala, calidadJpeg) => {
+                        const { jsPDF } = window.jspdf;
+                        let pdfSalida = null;
+
+                        for (let pageNum = 1; pageNum <= totalPaginas; pageNum++) {
+                            this.statusMsg = `Comprimiendo página ${pageNum} de ${totalPaginas}...`;
+                            const page = await pdfDoc.getPage(pageNum);
+                            const viewport = page.getViewport({ scale: escala });
+
+                            const canvas = document.createElement('canvas');
+                            canvas.width = viewport.width;
+                            canvas.height = viewport.height;
+                            const ctx = canvas.getContext('2d');
+                            ctx.fillStyle = '#ffffff';
+                            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                            await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+                            const imgData = canvas.toDataURL('image/jpeg', calidadJpeg);
+
+                            const orientacion = viewport.width > viewport.height ? 'l' : 'p';
+                            if (pageNum === 1) {
+                                pdfSalida = new jsPDF(orientacion, 'pt', [viewport.width, viewport.height]);
+                            } else {
+                                pdfSalida.addPage([viewport.width, viewport.height], orientacion);
+                            }
+                            pdfSalida.addImage(imgData, 'JPEG', 0, 0, viewport.width, viewport.height);
+                        }
+                        return pdfSalida.output('datauristring');
+                    };
+
+                    const escalaInicial = totalPaginas > 4 ? 1.0 : 1.35;
+                    const calidadInicial = totalPaginas > 4 ? 0.55 : 0.65;
+                    let resultadoBase64 = await generarVersionComprimida(escalaInicial, calidadInicial);
+
+                    if (resultadoBase64.length > 960000) {
+                        this.statusMsg = "Optimizando peso final para la nube...";
+                        resultadoBase64 = await generarVersionComprimida(0.85, 0.45);
+                    }
+
+                    if (resultadoBase64.length > 1000000) {
+                        throw new Error("PDF_DEMASIADO_EXTENSO");
+                    }
+                    return resultadoBase64;
+                },
+
+                abrirModalRenovar(doc) {
+                    this.docEditando = doc;
+                    this.nuevaFechaEdicion = doc.fecha || '';
+                    this.modalRenovar = true;
+                },
+
+                async guardarNuevaFecha() {
+                    if (!this.docEditando) return;
+                    try {
+                        if (this.docEditando.soloLocal) {
+                            this.docEditando.fecha = this.nuevaFechaEdicion;
+                            await idbEngine.guardarLocalHeavy(this.docEditando);
+                            this.localDocs = await idbEngine.obtenerLocalHeavy();
+                        } else {
+                            await db.collection("docsafe_b64").doc(this.docEditando.id).update({
+                                fecha: this.nuevaFechaEdicion
+                            });
+                        }
+                        this.modalRenovar = false;
+                        this.docEditando = null;
+                        this.nuevaFechaEdicion = '';
+                        this.notificarApp('✅ Fecha actualizada');
+                    } catch (e) { this.notificarApp('❌ Error al actualizar la fecha'); }
+                },
+
+                abrirVisor(doc) { 
+                    this.docActual = doc; 
+                    this.docViewer = true; 
+                    this.zoomWidth = 100;
+                    this.pellizcando = false;
+                    this.verPanelOCR = false;
+                    this.contenidoTextoVisor = '';
+
+                    const tipo = this.obtenerTipoArchivo(doc);
+                    if (tipo === 'PDF') {
+                        this.cargandoPDF = true;
+                        this.$nextTick(() => {
+                            this.renderizarPDFDirecto(doc.dataBase64);
+                        });
+                    } else if (tipo === 'TEXTO') {
+                        try {
+                            const base64Pure = doc.dataBase64.split(';base64,').pop();
+                            const binaryString = atob(base64Pure);
+                            const bytes = Uint8Array.from(binaryString, c => c.charCodeAt(0));
+                            this.contenidoTextoVisor = new TextDecoder('utf-8').decode(bytes);
+                        } catch (e) {
+                            this.contenidoTextoVisor = 'No se pudo decodificar el texto del archivo.';
+                        }
+                    }
+                },
+
+                cerrarVisor() {
+                    this.docViewer = false;
+                    this.docActual = null;
+                    this.zoomWidth = 100;
+                    this.pellizcando = false;
+                    this.verPanelOCR = false;
+                    this.contenidoTextoVisor = '';
+                    const container = document.getElementById('pdf-viewer-container');
+                    if (container) container.innerHTML = '';
+                },
+
+                zoomIn() { this.zoomWidth = Math.min(this.zoomWidth + 25, 300); },
+                zoomOut() { this.zoomWidth = Math.max(this.zoomWidth - 25, 50); },
+                zoomReset() { this.zoomWidth = 100; },
+
+                async renderizarPDFDirecto(base64Data) {
+                    try {
+                        const container = document.getElementById('pdf-viewer-container');
+                        if (!container) return;
+                        container.innerHTML = ''; 
+
+                        const base64Pure = base64Data.split(';base64,').pop();
+                        const binaryString = atob(base64Pure);
+                        const len = binaryString.length;
+                        const bytes = new Uint8Array(len);
+                        for (let i = 0; i < len; i++) {
+                            bytes[i] = binaryString.charCodeAt(i);
+                        }
+
+                        const loadingTask = pdfjsLib.getDocument({ data: bytes });
+                        const pdf = await loadingTask.promise;
+
+                        for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+                            const page = await pdf.getPage(pageNum);
+                            const viewport = page.getViewport({ scale: 2.0 });
+
+                            const canvas = document.createElement('canvas');
+                            const context = canvas.getContext('2d');
+                            canvas.height = viewport.height;
+                            canvas.width = viewport.width;
+
+                            container.appendChild(canvas);
+
+                            const renderContext = {
+                                canvasContext: context,
+                                viewport: viewport
+                            };
+                            await page.render(renderContext).promise;
+                        }
+                    } catch (e) {
+                        this.notificarApp('⚠️ No se pudo renderizar el PDF');
+                    } finally {
+                        this.cargandoPDF = false;
+                    }
+                },
+
+                forzarCancelacion() { this.loading = false; this.statusMsg = "Cancelado"; },
+
+                comprimirImagen(file, maxDim = 1280, quality = 0.72) {
+                    return new Promise((resolve) => {
+                        const reader = new FileReader(); reader.readAsDataURL(file);
+                        reader.onload = (e) => {
+                            const img = new Image(); img.src = e.target.result;
+                            img.onload = () => {
+                                const canvas = document.createElement('canvas');
+                                let w = img.width, h = img.height;
+                                if (w > h) { if (w > maxDim) { h *= maxDim / w; w = maxDim; } } else { if (h > maxDim) { w *= maxDim / h; h = maxDim; } }
+                                canvas.width = w; canvas.height = h;
+                                const ctx = canvas.getContext('2d'); ctx.drawImage(img, 0, 0, w, h);
+                                resolve(canvas.toDataURL('image/jpeg', quality)); 
+                            };
+                        };
+                    });
+                },
+
+                leerComoBase64(file) {
+                    return new Promise((resolve, reject) => {
+                        const reader = new FileReader(); reader.readAsDataURL(file);
+                        reader.onload = () => resolve(reader.result); reader.onerror = error => reject(error);
+                    });
+                },
+
+                pedirBorrarDoc(doc) {
+                    this.pedirConfirmacion(
+                        'Destruir Archivo',
+                        `¿Eliminar "${doc.nombre}" definitivamente?`,
+                        async () => {
+                            if (doc.soloLocal) {
+                                await idbEngine.borrarLocalHeavy(doc.id);
+                                this.localDocs = await idbEngine.obtenerLocalHeavy();
+                            } else {
+                                await db.collection("docsafe_b64").doc(doc.id).delete();
+                            }
+                            this.notificarApp('🗑️ Archivo destruido');
+                        }
+                    );
+                },
+
+                formatDate(f) { if(!f) return ''; const[y, m, d] = f.split('-'); return `${d}/${m}/${y}`; },
+                esCaducado(f) { if(!f || this.categoriaSeleccionada === 'NÓMINAS') return false; return new Date(f) < new Date().setHours(0,0,0,0); }
+            }
+        }
+    </script>
+</body>
+</html>
