@@ -40,7 +40,11 @@ self.addEventListener('fetch', (event) => {
     const url = new URL(request.url);
 
     // Captura de Web Share Target (archivos, texto o URL enviados desde otra app)
-    if (request.method === 'POST' && (url.pathname.endsWith('/index.html') || url.searchParams.has('share-target'))) {
+    if (
+        url.origin === self.location.origin &&
+        request.method === 'POST' &&
+        (url.pathname.endsWith('/index.html') || url.searchParams.has('share-target'))
+    ) {
         event.respondWith(handleShareTarget(request));
         return;
     }
@@ -84,6 +88,10 @@ self.addEventListener('fetch', (event) => {
 });
 
 async function handleShareTarget(request) {
+    const scopeUrl = (self.registration && self.registration.scope) || './';
+    const targetRedirect = new URL('./?shared=1', scopeUrl).href;
+    const fallbackRedirect = new URL('./', scopeUrl).href;
+
     try {
         const formData = await request.formData();
         const sharedFile = formData.get('file') || formData.get('files') || formData.get('media');
@@ -117,9 +125,9 @@ async function handleShareTarget(request) {
             await shareCache.put('/shared-file', responseToStore);
         }
 
-        return Response.redirect('./?shared=1', 303);
+        return Response.redirect(targetRedirect, 303);
     } catch (err) {
         console.error('Error en handleShareTarget:', err);
-        return Response.redirect('./', 303);
+        return Response.redirect(fallbackRedirect, 303);
     }
 }
